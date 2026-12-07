@@ -1,0 +1,12 @@
+{
+  "name": "Neuróbica · treino mental",
+  "short_name": "Neuróbica",
+  "description": "Jogos de treino mental com dificuldade que se ajusta a cada resposta. Tudo fica no aparelho.",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1C2127",
+  "theme_color": "#1C2127",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
