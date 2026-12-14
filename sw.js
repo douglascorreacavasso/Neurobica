@@ -1,5 +1,5 @@
 /* Guarda o Neuróbica no aparelho para jogar sem internet (GitHub Pages ou servidor local). Gerado por ferramentas\publicar_github.py. */
-var VERSAO = 'neurobica-8427d010b0';
+var VERSAO = 'neurobica-a95b0a4330';
 var ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icone.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSAO).then(function (c) { return c.addAll(ARQUIVOS); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== VERSAO; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
