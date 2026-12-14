@@ -2766,18 +2766,35 @@ document.addEventListener("keydown",e=>{if(!prepAtual)return;if(e.key==="Enter")
 /* modo foco: só o exercício, o estímulo cresce até caber no palco */
 function entrarFoco(j){const h=document.documentElement;h.classList.add("foco");try{ajudaFoco(j);}catch(e){}h.classList.toggle("em-treino",!!TREINO.ativo);requestAnimationFrame(()=>{window.scrollTo(0,0);ajustarZoom($("#palco-"+j));});}
 function sairFoco(){try{ajudaFora();}catch(e){}const h=document.documentElement;if(!h.classList.contains("foco"))return;h.classList.remove("foco","em-treino");
-  document.querySelectorAll(".palco > *").forEach(c=>{c.style.zoom="";c.style.width="";});}
-const PULAR=/^(CANVAS)$/,PULAR_CL=["retorno","tempo-barra","ens-prog","descanso","aviso"];
-function ajustarZoom(palco){if(!palco)return;const filhos=[...palco.children].filter(c=>!PULAR.test(c.tagName)&&!PULAR_CL.some(k=>c.classList.contains(k)));
-  const c=filhos[0];if(!c)return;c.style.zoom="";c.style.width="";if(c.querySelector&&c.querySelector(".andantes,.sd,.tr,.roda,.firme"))return;if(!document.documentElement.classList.contains("foco"))return;
-  const W=palco.clientWidth-32,H=palco.clientHeight-(palco.querySelector(".tempo-barra")?56:36);const larga=c.offsetWidth>=W*.92;
-  c.style.width="max-content";const w=Math.min(c.offsetWidth,larga?1e9:c.offsetWidth),hh=c.offsetHeight;c.style.width="";
-  const z=Math.max(1,Math.min(H/Math.max(1,hh),W/Math.max(1,w),3.2));
-  if(z>1.04){c.style.zoom=z.toFixed(3);if(larga)c.style.width=(W/z)+"px";}}
-const obsFoco=new MutationObserver(ms=>{if(!document.documentElement.classList.contains("foco"))return;const ps=new Set(ms.map(m=>m.target.closest?m.target.closest(".palco"):null).filter(Boolean));
-  ps.forEach(p=>requestAnimationFrame(()=>ajustarZoom(p)));});
-document.querySelectorAll(".palco").forEach(p=>obsFoco.observe(p,{childList:true}));
-addEventListener("resize",()=>{if(document.documentElement.classList.contains("foco"))ajustarZoom($("#palco-"+telaAtual));});
+  document.querySelectorAll(".palco").forEach(p=>{p.classList.remove("foco-overflow");[...p.children].forEach(limparZoomFoco);});}
+// O zoom pertence ao estímulo, nunca à instrução, pausa, feedback ou ao manual.
+const PULAR=/^(CANVAS|SCRIPT|STYLE)$/,PULAR_CL=["retorno","tempo-barra","ens-prog","descanso","aviso","coach","pausa-ov","lembrete","faisca"];
+const zoomFocoOriginal=new WeakMap(),zoomFocoPendente=new Set();
+function limparZoomFoco(c){const ant=zoomFocoOriginal.get(c);if(ant!==undefined){c.style.zoom=ant;zoomFocoOriginal.delete(c);}}
+function limiteZoomFoco(W,H,w,h,max){return Math.floor(Math.min(max,W/Math.max(1,w),H/Math.max(1,h))*1000)/1000;}
+function ajustarZoom(palco){
+  if(!palco||!palco.isConnected||!document.documentElement.classList.contains("foco")||!palco.clientWidth)return;
+  const filhos=[...palco.children];filhos.forEach(limparZoomFoco);palco.classList.remove("foco-overflow");
+  const c=filhos.find(el=>!PULAR.test(el.tagName)&&!PULAR_CL.some(k=>el.classList.contains(k))&&!/absolute|fixed/.test(getComputedStyle(el).position));
+  if(!c)return;
+  // Jogos de coordenadas e Tinta ou Nome têm dimensionamento próprio; não alterar o alvo nem as palavras.
+  if(c.matches(".tn,.andantes,.sd,.tr,.roda,.firme")||c.querySelector(".andantes,.sd,.tr,.roda,.firme"))return;
+  const ps=getComputedStyle(palco),W=palco.clientWidth-parseFloat(ps.paddingLeft)-parseFloat(ps.paddingRight)-16,
+    H=palco.clientHeight-parseFloat(ps.paddingTop)-parseFloat(ps.paddingBottom)-16;
+  if(!(W>0&&H>0))return;
+  const w=Math.max(c.offsetWidth,c.scrollWidth),h=Math.max(c.offsetHeight,c.scrollHeight);
+  // Uma grade de largura total não deve ser ampliada: o conteúdo pode mudar a cada pergunta.
+  const max=c.offsetWidth>=W*.92?1:1.5,z=limiteZoomFoco(W,H,w,h,max);
+  if(z<.65){palco.classList.add("foco-overflow");return;} // mantenha a leitura e permita rolagem em vez de miniaturizar.
+  if(z<.995||z>1.04){zoomFocoOriginal.set(c,c.style.zoom);c.style.zoom=String(z);}
+}
+function agendarZoomFoco(p){if(!p||zoomFocoPendente.has(p))return;zoomFocoPendente.add(p);requestAnimationFrame(()=>{zoomFocoPendente.delete(p);ajustarZoom(p);});}
+const obsFoco=new MutationObserver(ms=>{if(!document.documentElement.classList.contains("foco"))return;
+  for(const m of ms){const el=m.target.nodeType===1?m.target:m.target.parentElement;const p=el&&el.closest(".palco");if(p&&!el.closest(".coach,.pausa-ov,.lembrete,.retorno,.tempo-barra"))agendarZoomFoco(p);}});
+document.querySelectorAll(".palco").forEach(p=>obsFoco.observe(p,{childList:true,subtree:true,characterData:true}));
+addEventListener("resize",()=>agendarZoomFoco($("#palco-"+telaAtual)));
+if(window.visualViewport)window.visualViewport.addEventListener("resize",()=>agendarZoomFoco($("#palco-"+telaAtual)));
+if(document.fonts)document.fonts.ready.then(()=>agendarZoomFoco($("#palco-"+telaAtual)));
 document.addEventListener("click",e=>{if(e.target.closest("button[id$='-parar']"))setTimeout(sairFoco,0);},true);
 addEventListener("hashchange",()=>{fecharPreparo();sairFoco();});
 
@@ -3156,7 +3173,7 @@ const LOTE8={
       ["O que a ciência apoia e o que não apoia","Apoia: as tarefas de amplitude complexa estão entre as melhores medidas de memória de trabalho e melhoram com prática. Não apoia: que treiná-las aumente a inteligência (revisões de Melby-Lervåg e Hulme, 2013, e de Sala e Gobet, 2019)."]]}
 };
 Object.assign(JOGOS,LOTE8);
-Object.entries(LOTE8).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE8).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 if(!TELAS.includes("andantes"))TELAS.push("andantes","circuito");
 /* ================= LOTE 9: Sobe e Desce (0.15, Claude, 01/12/2026) =================
    Pedido do doug (01/12, prints de um app como referência da DINÂMICA): seta para baixo = toque o menor número; seta para cima = o maior.
@@ -3214,7 +3231,7 @@ FUNC.sobedesce=[["Velocidade",50],["Numeracia",30],["Flexibilidade",20]];
 .sd-campo button span{display:inline-block}
 html:not([data-paleta="neon"]) .sd-campo button{color:var(--stage)}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE9);
-Object.entries(LOTE9).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE9).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 if(!TELAS.includes("sobedesce"))TELAS.push("sobedesce");
 /* ================= LOTE 10: pesquisa de outros apps → 3 jogos próprios (0.16, Claude, 01/12/2026) =================
    Pedido do doug: pesquisar outros sites e apps de treino e criar jogos parecidos, com nome e visual próprios.
@@ -3304,7 +3321,7 @@ Object.assign(FUNC,{igual:[["Velocidade",70],["Memória",30]],trilhos:[["Planeja
 .recado b{color:var(--cat)}.recado.outro{opacity:.9;border-style:dashed}
 .rec-ops{display:grid;grid-template-columns:repeat(2,minmax(140px,1fr));gap:10px;width:min(520px,100%)}.rec-ops .esc{font-size:18px;padding:14px}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE10);
-Object.entries(LOTE10).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE10).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 ["igual","trilhos","recado"].forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 $("#palco-trilhos").addEventListener("click",e=>{const b=e.target.closest("button[data-sw]");const st=ENS.trilhos;if(!b||!(st.ativo&&st.it&&st.it.aberto))return;
   const[k,i]=b.dataset.sw.split("-").map(Number);st.it.lados[k][i]^=1;const box=b.closest(".tr");box.outerHTML=trTrilho(st.it.prof,st.it.lados,st.it.cores,st.it.alvo,st.it.cores[st.it.alvo]);},true);
@@ -3352,7 +3369,7 @@ FUNC.roda=[["Linguagem",50],["Velocidade",30],["Memória",20]];
   display:grid;place-items:center;font:800 30px var(--f-body);color:color-mix(in srgb,var(--cat) 75%,#000);cursor:pointer;padding:0;font-style:normal;z-index:2}
 .roda-anel button.on{opacity:.35}.roda-anel b{display:inline-block}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE11);
-Object.entries(LOTE11).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE11).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 if(!TELAS.includes("roda"))TELAS.push("roda");
 $("#palco-roda").addEventListener("click",e=>{const b=e.target.closest("button[data-cel]");const st=ENS.roda;if(!b||b.classList.contains("on")||!(st.ativo&&st.it&&st.it.aberto))return;
   const casa=[...$("#palco-roda").querySelectorAll(".roda-casas span")].find(s=>!s.classList.contains("cheia"));if(casa){casa.textContent=st.it.letras[+b.dataset.cel];casa.classList.add("cheia");}},true);
@@ -3460,7 +3477,7 @@ html:not(.foco) #ajuda-foco{display:none}
   border:1px solid var(--cat);color:var(--stage-ink);font-size:16px;line-height:1.4;pointer-events:none;text-align:center}
 .palco .lembrete b{color:var(--cat)}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE12);
-Object.entries(LOTE12).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE12).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 ["caixas","corrente"].forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 
 /* ---------- modo rápido, sem tela, por setor (para o Nerael treinar) ----------
@@ -3711,7 +3728,7 @@ html.foco .firme{height:calc(100dvh - 250px)}
 .rn-par{display:grid;justify-items:center;gap:8px;min-height:230px}.rn-par b{font:800 clamp(30px,5vw,44px) var(--f-body);color:var(--stage-ink)}
 .rn-par svg{border-radius:20px;background:color-mix(in srgb,var(--stage-ink) 10%,var(--stage))}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE13);
-Object.entries(LOTE13).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE13).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 ["firme","rostos"].forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 14: rumo ao dobro do NeuroNation (0.21, Claude, 01/12/2026) =================
    Meta do doug: 2 a 3 vezes os 34 exercícios do NeuroNation (68 a 102), todos próprios, PC e celular, tela grande e foco no desafio.
@@ -3851,7 +3868,7 @@ SETORES.numeracia.push("troco");SETORES.raciocinio.push("intruso");
 .intr{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:720px}.intr .esc{min-width:92px;min-height:92px;font:800 clamp(26px,4vw,40px) var(--f-mono)}.intr .esc b{font-size:clamp(40px,6vw,60px);font-family:"Segoe UI Symbol","Segoe UI",sans-serif}
 .alfa{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}.alfa .esc{font:800 clamp(26px,4.5vw,44px) var(--f-body);padding:18px 26px;letter-spacing:.06em}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE14);
-Object.entries(LOTE14).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE14).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE14).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 15: rumo ao dobro do NeuroNation (0.22, Claude, 01/12/2026) =================
    Que Horas São, Espelho, Balança, Fração Maior, Contagem Dupla e Qual É Mais Longa. */
@@ -3980,7 +3997,7 @@ SETORES.raciocinio.push("balanca");SETORES.memoria.push("dupla");
 .fr-n{display:grid;justify-items:center;font:800 clamp(34px,5vw,52px)/1.05 var(--f-mono)}.fr-n i{display:block;width:100%;height:4px;background:var(--stage-ink);margin:4px 0}
 .lin{display:grid;gap:14px}.lin .esc{padding:4px 14px}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE15);
-Object.entries(LOTE15).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE15).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE15).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 16: o dobro do NeuroNation (0.23, Claude, 01/12/2026) =================
    Código Secreto, Analogia de Formas, Cubo Aberto, Porcentagem Rápida e Vigia Dupla → 68 jogos (2 × 34). */
@@ -4094,7 +4111,7 @@ SETORES.raciocinio.push("senha");SETORES.numeracia.push("porcento");
 .cb i.marcada{background:var(--cat);color:var(--stage)}.cb-op{font-size:clamp(28px,4.5vw,40px)!important;font-family:"Segoe UI Symbol","Segoe UI",sans-serif!important}
 .v2{display:grid;justify-items:center;gap:10px}.v2 b{font:900 clamp(70px,13vw,130px)/1 var(--f-mono);color:var(--stage-ink)}.v2 i{width:min(320px,60vw);height:3px;background:var(--stage-line)}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE16);
-Object.entries(LOTE16).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE16).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE16).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 17: rumo ao triplo do NeuroNation (0.25, Claude, 06/12/2026) =================
    Matriz de Formas, Pilha de Blocos, Contrário, Dia da Semana e Quanto Durou → 73 jogos. Tudo próprio: figuras, listas e código. */
@@ -4220,7 +4237,7 @@ SETORES.numeracia.push("semana");SETORES.linguagem=(SETORES.linguagem||[]).conca
 .sm-ops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:min(760px,100%)}.sm-ops .esc{font-size:clamp(16px,2.2vw,22px)!important;padding:14px 6px}
 .du{width:clamp(110px,18vw,170px);height:clamp(110px,18vw,170px);border-radius:50%;margin:10px auto;border:3px solid var(--stage-line);background:transparent}.du.on{background:var(--cat);border-color:var(--cat)}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE17);
-Object.entries(LOTE17).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE17).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE17).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 18: rumo ao triplo do NeuroNation (0.26, Claude, 06/12/2026) =================
    Monte a Frase, Rima, Mesmo Ritmo, Bússola e Soma Maior → 78 jogos. Frases, grupos de rima e código próprios. */
@@ -4341,7 +4358,7 @@ SETORES.numeracia.push("somamaior");SETORES.raciocinio.push("bussola");SETORES.l
 .sm2{display:flex;align-items:center;gap:clamp(12px,3vw,36px);justify-content:center;flex-wrap:wrap}.sm2>b{font-size:40px;color:var(--stage-ink);opacity:.6}
 .sm2-c{font:800 clamp(28px,4.6vw,48px)/1.3 var(--f-mono);color:var(--stage-ink);padding:18px 26px;border:2px solid var(--stage-line);border-radius:16px;background:color-mix(in srgb,var(--stage-ink) 6%,var(--stage));text-align:center;max-width:42vw}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE18);
-Object.entries(LOTE18).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE18).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE18).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 $("#palco-frase").addEventListener("click",e=>{const st=ENS.frase;if(!(st&&st.ativo&&st.it&&st.it.aberto))return;const pal=$("#palco-frase");
   if(e.target.closest(".fr-volta")){const u=st.clique.pop();if(u!=null){const b=pal.querySelector(`button[data-cel="${u}"]`);if(b)b.classList.remove("on");}}
@@ -4457,7 +4474,7 @@ SETORES.numeracia.push("escondido");SETORES.atencao.push("contaletra");
 .lb i.lb-m{background:var(--stage)}.lb i.lb-e{background:var(--cat);color:var(--stage)}.lb i.lb-l{background:color-mix(in srgb,var(--cat) 45%,var(--stage-ink))}
 .lb-ops{grid-template-columns:repeat(4,minmax(0,1fr))!important}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE19);
-Object.entries(LOTE19).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE19).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE19).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 20: rumo ao triplo do NeuroNation (0.28, Claude, 06/12/2026) =================
    Próxima Figura, Simetria, Reflexo, Quanto Tempo Passou e Leitura Relâmpago → 88 jogos. Tudo próprio. */
@@ -4576,7 +4593,7 @@ SETORES.numeracia.push("tempo");SETORES.linguagem=(SETORES.linguagem||[]).concat
 .rf{display:flex;align-items:center;gap:clamp(40px,12vw,160px)}.rf>b{font-size:34px;color:var(--stage-ink);opacity:.5}.rf-c,.rf-v{display:block;border-radius:50%}.rf-c{background:var(--cat)}.rf-g{background:color-mix(in srgb,var(--stage-ink) 35%,var(--stage))}.rf-v{background:transparent}
 .rl{font-weight:800;font-size:clamp(40px,7vw,76px);line-height:1.2;color:var(--stage-ink);min-height:1.3em;text-align:center}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE20);
-Object.entries(LOTE20).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE20).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE20).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 21: rumo ao triplo do NeuroNation (0.29, Claude, 06/12/2026) =================
    Siga a Ordem, Conte os Triângulos, Ângulo, Mais ou Menos e Classifique → 93 jogos. Tudo próprio. */
@@ -4688,7 +4705,7 @@ SETORES.numeracia.push("estimativa");SETORES.linguagem=(SETORES.linguagem||[]).c
 .ag-ops{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))!important}
 .cf-d{display:flex;justify-content:space-between;width:min(700px,92vw);font-size:clamp(14px,1.8vw,18px);color:var(--stage-ink);opacity:.7;letter-spacing:.04em}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE21);
-Object.entries(LOTE21).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE21).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE21).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 22: rumo ao triplo do NeuroNation (0.30, Claude, 06/12/2026) =================
    Passos no Escuro, Quantas Sílabas, Sinal que Falta, Série de Letras e Par Perfeito → 98 jogos. Tudo próprio. */
@@ -4817,7 +4834,7 @@ SETORES.numeracia.push("sinal");SETORES.raciocinio.push("serieletras");SETORES.l
 .pp{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:8px;width:min(560px,92vw)}.pp .esc{display:flex;gap:4px;justify-content:center;align-items:center;padding:8px 6px;height:clamp(58px,10vh,86px)}
 .pp .so-f{width:auto;height:80%;aspect-ratio:1}.pp .esc.on{outline:3px solid var(--cat);outline-offset:-3px}.pp .esc.pp-certa{outline:3px dashed var(--cat);outline-offset:-3px}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE22);
-Object.entries(LOTE22).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE22).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE22).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ================= LOTE 23: passa do triplo do NeuroNation (0.31, Claude, 06/12/2026) =================
    Letra Girada, Duplas de Palavras, Passo a Passo do Dia, Caça Múltiplos e Tom Diferente → 103 jogos. Tudo próprio. */
@@ -4922,7 +4939,7 @@ SETORES.numeracia.push("multiplos");SETORES.memoria.push("duplas");SETORES.plane
 .mt{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:8px;width:min(480px,90vw)}.mt .esc{font-size:clamp(22px,3.4vw,32px);padding:12px 4px}.mt .esc.on{outline:3px solid var(--cat);outline-offset:-3px}
 .tm{display:grid;grid-template-columns:repeat(var(--g),1fr);gap:6px;width:min(400px,84vw,52vh)}.tm .tm-c{aspect-ratio:1;padding:0;border:0;border-radius:8px;min-height:0}.tm .tm-c.tm-certa{outline:3px dashed var(--stage-ink);outline-offset:-4px}`;document.head.appendChild(css);})();
 Object.assign(JOGOS,LOTE23);
-Object.entries(LOTE23).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true});});
+Object.entries(LOTE23).forEach(([j,def])=>{montarSecao(j,def);const p=$("#palco-"+j);if(p&&typeof obsFoco!=="undefined")obsFoco.observe(p,{childList:true,subtree:true,characterData:true});});
 Object.keys(LOTE23).forEach(j=>{if(!TELAS.includes(j))TELAS.push(j);});
 /* ---------- PASSO A PASSO COM BALÕES + MANUAL (01/12/2026, padrão do doug para todos os programas: E:\PROJETOS\_COMUM\TOUR_GUIADO) ---------- */
 {
@@ -5213,6 +5230,9 @@ window.__neurobicaMaratona = {
 };
 
 /* ===== fim MARATONA 27/11 ===== */
+
+{const css=document.createElement("style");css.textContent="\n/* 14/12/2026: contenção de estímulos e instruções, inclusive após erros consecutivos. */\n.palco{min-width:0;grid-template-columns:minmax(0,1fr)}\n.palco.foco-overflow{overflow:auto;place-items:safe center}\n.tn,.ens{min-width:0;max-width:100%}\n.tn{container-type:inline-size;gap:clamp(12px,3vh,22px)}\n.tn .palavra{max-width:100%;font-size:clamp(12px,11cqi,96px);line-height:1.15;letter-spacing:.04em;white-space:nowrap}\nhtml.foco .tn .palavra{font-size:clamp(12px,11cqi,128px)}\n.tn .pista,.tn .opcoes{max-width:100%;min-width:0;text-align:center}\n.tn .opcoes button{max-width:100%;min-width:0;overflow-wrap:anywhere}\n.sobre dl{grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}\n.sobre dl div,.sobre summary,.sobre dd{min-width:0;overflow-wrap:anywhere}\n.ens-grande,.fc .grande,.ct-w,.rl,.ens-rot{max-width:100%;min-width:0;text-align:center;overflow-wrap:anywhere}\n.ct-w.sb-w{white-space:normal}\n.palco .coach,.palco .pausa-ov{display:flex;flex-direction:column;align-items:center;overflow:auto;overscroll-behavior:contain}\n.coach .c-caixa,.pausa-ov .p-caixa{flex:none;margin-block:auto;min-width:0;max-width:100%;padding:clamp(10px,3vw,22px);overflow-wrap:anywhere}\n.coach .c-bts,.coach button,.pausa-ov button{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}\n.palco .lembrete{max-height:calc(100% - 20px);overflow:auto;overflow-wrap:anywhere;pointer-events:auto}\n#tutorial,#preparo{overflow:auto;overscroll-behavior:contain;align-items:safe center}\n#tutorial .tut-caixa,#preparo .caixa{min-width:0;max-width:100%;overflow-wrap:anywhere}\n#tutorial .tut-caixa{overflow:visible}\n#tutorial .tut-cena{container-type:inline-size;min-width:0;min-height:0;height:auto!important;padding:14px;text-align:center}\n#tutorial .tut-cena > span{width:min(200px,100%)!important;height:auto!important;aspect-ratio:1;font-size:clamp(20px,24cqi,110px)!important}\n#tutorial .tut-demo{max-width:100%;min-width:0;font-size:clamp(14px,11cqi,90px);overflow-wrap:anywhere}\n#tutorial .tut-demo span{display:inline;width:auto!important;height:auto!important;border-radius:0;background:transparent;font:inherit!important;color:inherit}\n#tutorial .tut-nav{flex-wrap:wrap;padding-inline:8px;min-width:0}\n#tutorial .tut-nav button{height:auto!important;min-height:44px;max-width:100%;white-space:normal}\n#preparo .demo{container-type:inline-size;width:100%;min-width:0;font-size:clamp(14px,11cqi,92px);overflow-wrap:anywhere}\n#preparo .f-cartoes,#preparo .f-cartao,#preparo .f-topo{min-width:0;max-width:100%;overflow-wrap:anywhere}\n#preparo .f-topo{grid-template-columns:44px minmax(0,1fr) 44px}\n@media(max-width:420px){.tn .opcoes{gap:6px}.tn .opcoes button{padding:8px 10px}.tn .pista{letter-spacing:.12em;padding:6px 10px}.coach .c-bts button{padding:10px 12px}}\n";document.head.appendChild(css);}
+
 
 })();
 </script>
