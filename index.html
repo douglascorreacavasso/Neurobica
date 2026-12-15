@@ -1699,7 +1699,8 @@ function montarSecao(j,def){
   sec.querySelector(".nivel-manual").addEventListener("click",e=>{const b=e.target.closest("button[data-nivel]");if(b)ajustarNivel(j,+b.dataset.nivel);});
   sec.querySelectorAll(".ens-botoes button").forEach(b=>b.onclick=()=>responderEns(j,b.dataset.v));
   const f=sec.querySelector(".ens-form");if(f)f.onsubmit=ev=>{ev.preventDefault();const inp=$("#"+j+"-in");const v=inp.value.trim();inp.value="";if(v)responderEns(j,v);};
-  $("#palco-"+j).addEventListener("click",e=>{if(!(st.ativo&&st.it&&st.it.aberto))return;
+  $("#palco-"+j).addEventListener("click",e=>{if(j==="andantes"&&st.ativo&&st.it&&!st.it.aberto&&st._andInicio!=null&&!st.pausado&&e.target.closest(".andantes button[data-cel]")){andAtivarRodada($("#palco-"+j),st,st.it);}
+    if(!(st.ativo&&st.it&&st.it.aberto))return;
     const r=e.target.closest(".reta");if(r&&st.it.reta){const q=r.getBoundingClientRect();const f=clamp((e.clientX-q.left)/q.width,0,1);
       const m=document.createElement("i");m.className="marca-reta";m.style.left=(f*100)+"%";r.appendChild(m);responderEns(j,String(f));return;}
     const b=e.target.closest("button[data-cel]");if(!b||b.classList.contains("on"))return;
@@ -1728,7 +1729,7 @@ function proximoEns(j){
     const inp=$("#"+j+"-in");if(inp)inp.focus({preventScroll:true});},t));
 }
 function responderEns(j,v){
-  const st=ENS[j],def=JOGOS[j],it=st.it;if(!st.ativo||!it||!it.aberto)return;it.aberto=false;if(j==="andantes")andParar(st);st.timers.forEach(clearTimeout);st.timers=[];
+  const st=ENS[j],def=JOGOS[j],it=st.it;if(!st.ativo||!it||!it.aberto)return;if(j==="andantes"&&andInterromper(st,performance.now()))return;it.aberto=false;if(j==="andantes")andParar(st);st.timers.forEach(clearTimeout);st.timers=[];
   const rt=Math.max(0,Math.round(performance.now()-st.t0));const vv=v===null?null:String(v).replace(/\s/g,"").replace(",",def.resposta==="digitar"?".":",");
   const certo=def.conferir?def.conferir(vv,it,st):vv===it.certa;
   if((it.tipo==="nogo"||it.tipo==="stop")&&v!==null)st.fa++;
@@ -3172,6 +3173,7 @@ function andLaco(palco,st,vel){
   let fps=st._andFps||(window.NEURO_FRACO?30:window.NEURO_MOVEL?45:60);let intervalo=1000/fps;
   const passo=t=>{
     if(!st.ativo||st.pausado||st.it!==it||!it.aberto||!campo.isConnected){andParar(st);return;}
+    if(andInterromper(st,t))return;st._andUltimoQuadro=t;
     const delta=ultimo===null?0:Math.max(0,t-ultimo);ultimo=t;
     if(!document.hidden){st._andFase=(st._andFase||0)+delta*vel;acum+=delta;janela+=delta;quadros++;if(delta>50)atrasos++;maior=Math.max(maior,delta);
       if(janela>=2000){st._andPerf={fpsCallbacks:Math.round(quadros*1000/janela),fpsMedido:Math.round(desenhos*1000/janela),fpsAlvo:fps,atrasos,maiorIntervaloMs:Math.round(maior),esferas:bolas.length};
@@ -3187,18 +3189,31 @@ function andLaco(palco,st,vel){
   for(const {bt,c} of bolas){const [x,y]=andPos(c,st._andFase||0,1);bt.style.transform="translate(-50%,-50%) translate("+((x-c.cx)*W/100).toFixed(2)+"px,"+((y-c.cy)*H/100).toFixed(2)+"px)";}
   ultimo=performance.now();st._laco=requestAnimationFrame(passo);
 }
+function andValida(palco,st,it){return st.ativo&&!st.pausado&&st.it===it&&!document.hidden&&palco.isConnected;}
+function andInterromper(st,agora){
+  if(!st.it||!st.it.aberto||st.pausado)return false;
+  if(document.hidden||agora-st._andUltimoQuadro>=1000){
+    st._andInterrupcoes=(st._andInterrupcoes||0)+1;
+    st._andMotivo=document.hidden?"Aplicativo em segundo plano.":"O aparelho ficou temporariamente sem atualizar a tela.";
+    botaoPausa(true);return true;
+  }
+  return false;
+}
+function andAtivarRodada(palco,st,it){
+  if(!andValida(palco,st,it)||it.aberto)return false;
+  if(st._andInicio!=null)cancelAnimationFrame(st._andInicio);st._andInicio=null;
+  const barra=palco.querySelector(".tempo-barra");
+  it.aberto=true;st.t0=performance.now();st._andUltimoQuadro=st.t0;if(it.aoFinal)it.aoFinal(palco);
+  const prazo=it.prazo*(typeof APRENDER!=="undefined"&&APRENDER.on?10:1);
+  if(typeof barra.animate==="function"){st._andBarra=barra.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}],{duration:prazo,fill:"forwards",easing:"linear"});}
+  else{barra.style.transition="transform "+prazo+"ms linear";barra.style.transform="scaleX(0)";}
+  st.timers.push(setTimeout(()=>{if(st.it!==it||!it.aberto||!st.ativo||st.pausado)return;if(andInterromper(st,performance.now()))return;if(andValida(palco,st,it))responderEns("andantes",null);},prazo));
+  return true;
+}
 function andAbrirRodada(palco,st,it){
   const barra=palco.querySelector(".tempo-barra");barra.style.width="100%";barra.style.transform="scaleX(1)";barra.style.transition="none";
-  const valido=()=>st.ativo&&!st.pausado&&st.it===it&&!document.hidden&&palco.isConnected;
-  // Two animation callbacks allow the initial stimulus to be painted before response timing.
-  st._andInicio=requestAnimationFrame(()=>{if(!valido()){st._andInicio=null;return;}
-    st._andInicio=requestAnimationFrame(()=>{st._andInicio=null;if(!valido())return;
-      it.aberto=true;st.t0=performance.now();if(it.aoFinal)it.aoFinal(palco);
-      const prazo=it.prazo*(typeof APRENDER!=="undefined"&&APRENDER.on?10:1);
-      if(typeof barra.animate==="function"){st._andBarra=barra.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}],{duration:prazo,fill:"forwards",easing:"linear"});}
-      else{barra.style.transition="transform "+prazo+"ms linear";barra.style.transform="scaleX(0)";}
-      st.timers.push(setTimeout(()=>{if(valido()&&it.aberto)responderEns("andantes",null);},prazo));
-    });
+  st._andInicio=requestAnimationFrame(()=>{if(!andValida(palco,st,it)){st._andInicio=null;return;}
+    st._andInicio=requestAnimationFrame(()=>{st._andInicio=null;andAtivarRodada(palco,st,it);});
   });
 }
 
@@ -3207,7 +3222,7 @@ const LOTE8={
     regra:"No topo aparece um <b>par de letras</b>. Ache o círculo com <b>esse mesmo par</b>, na mesma ordem, e toque nele. Os círculos se movem devagar; o próximo par já aparece pequeno ao lado.",
     inicio:"Trinta pares. Olhe o par do topo e varra a tela em vez de seguir um círculo só.",resposta:"grade",
     params:d=>({n:Math.round(tab(d,[[0,6],[100,15]])),vel:tab(d,[[0,.35],[100,.9]]),parecidos:d<35?0:d<70?1:2,prazo:Math.round(tab(d,[[0,7000],[100,3200]]))}),
-    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st._andFase=0;st._andFps=0;st._andPerf=null;st.t0anim=performance.now();for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);}},
+    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st._andFase=0;st._andFps=0;st._andPerf=null;st._andInterrupcoes=0;st._andMotivo="";st.t0anim=performance.now();for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);}},
     gerar(p,st){const mudou=!st.campo||st.campo.length!==p.n;if(mudou)andCampo(st,p);const idx=[...st.campo.keys()];
       let alvo=st.proximo!=null&&st.proximo<st.campo.length?st.proximo:escolha(idx);
       if(st.proximoPar){const achou=st.campo.findIndex(c=>c.par===st.proximoPar);if(achou>=0)alvo=achou;else st.campo[alvo].par=st.proximoPar;}
@@ -3215,7 +3230,7 @@ const LOTE8={
       const outros=embaralhar(idx.filter(i=>i!==alvo));for(let k=0;k<p.parecidos;k++){const i=outros[k];const usados=st.campo.map(c=>c.par);st.campo[i].par=andParecido(st.campo[alvo].par,usados);}
       const prox=escolha(idx.filter(i=>i!==alvo));st.proximo=prox;st.proximoPar=st.campo[prox].par;st.ultimoAlvo=alvo;
       const t=st._andFase||0;const vel=p.vel;
-      const final=`<div class="andantes"><div class="alvo-topo"><b>${st.campo[alvo].par}</b><small title="próximo">${st.campo[prox].par}</small></div>${st.campo.map((c,i)=>{const[x,y]=andPos(c,t,1);return `<button type="button" data-cel="${i}" style="left:${x}%;top:${y}%">${c.par}</button>`;}).join("")}</div>`;
+      const final=st.ativo?"":`<div class="andantes"><div class="alvo-topo"><b>${st.campo[alvo].par}</b><small title="próximo">${st.campo[prox].par}</small></div>${st.campo.map((c,i)=>{const[x,y]=andPos(c,t,1);return `<button type="button" data-cel="${i}" style="left:${x}%;top:${y}%">${c.par}</button>`;}).join("")}</div>`;
       return{final,n:1,certa:String(alvo),tipo:p.parecidos?"parecidos":"x",prazo:p.prazo,aoFinal:palco=>andLaco(palco,st,vel),
         texto:(vv,ok)=>ok?"certo":`era o ${st.campo[alvo]?st.campo[alvo].par:""}`};},
     sobre:[["O que você faz","Vários círculos com pares de letras se movem devagar pela tela. No topo aparece o par que você precisa achar; toque no círculo com esse par, na mesma ordem. Ao lado, pequeno, já aparece o próximo."],
@@ -3676,7 +3691,7 @@ html.foco .tr{width:min(820px,100%,calc((100dvh - 300px) * 1.5))}
    para os relógios, descarta a tentativa em andamento (não conta erro) e só volta com "Continuar". Vale no treino do dia, na Maratona
    e no botão Pausar que aparece durante qualquer jogo. */
 const PAUSA={on:false,j:null,t0:0};
-function pausarJogo(){const j=telaAtual;if(PAUSA.on||!JOGOS[j]||!estadoDe(j).ativo)return false;PAUSA.on=true;PAUSA.j=j;PAUSA.t0=Date.now();
+function pausarJogo(){const j=telaAtual;if(PAUSA.on||!JOGOS[j]||!estadoDe(j).ativo||(j==="andantes"&&ENS[j].coachAberto))return false;PAUSA.on=true;PAUSA.j=j;PAUSA.t0=Date.now();
   if(ENS[j]){const st=ENS[j];st.pausado=true;if(j==="andantes")andParar(st);st.timers.forEach(clearTimeout);st.timers=[];if(st.it)st.it.aberto=false;if(st._laco){cancelAnimationFrame(st._laco);st._laco=null;}}
   else if(j==="tinta"){T.pausado=true;clearTimeout(T.timer);T.atual=null;}
   else if(j==="contas"){C.pausado=true;limparC();C.esperando=false;}
@@ -3685,8 +3700,8 @@ function pausarJogo(){const j=telaAtual;if(PAUSA.on||!JOGOS[j]||!estadoDe(j).ati
   else if(j==="letras"){Ls.pausado=true;}
   try{if(typeof MAR!=="undefined"&&MAR.ativo&&MAR.relogio&&!MAR.relogio.pausado){MAR.relogio=Maratona.relogio_pausar(MAR.relogio,Date.now());PAUSA.mar=true;}}catch(e){}
   const palco=$("#palco-"+j);const ov=document.createElement("div");ov.className="pausa-ov";
-  ov.innerHTML=`<div class="p-caixa"><b class="p-tit">⏸ Pausado</b><p>Nada está contando agora. A tentativa que estava na tela foi descartada.</p><p class="p-regra"><b>Lembrete:</b> ${regraDe(j)}</p><button type="button" class="p-ok">▶ Continuar</button></div>`;
-  palco.appendChild(ov);ov.querySelector(".p-ok").onclick=()=>botaoPausa(false);ov.querySelector(".p-ok").focus({preventScroll:true});
+  ov.innerHTML=`<div class="p-caixa"><b class="p-tit">⏸ Pausado</b><p>${j==="andantes"&&ENS[j]._andMotivo?ENS[j]._andMotivo+" ":""}Nada está contando agora. A tentativa que estava na tela foi descartada.</p><p class="p-regra"><b>Lembrete:</b> ${regraDe(j)}</p><button type="button" class="p-ok">▶ Continuar</button></div>`;
+  if(j==="andantes")ENS[j]._andMotivo="";palco.appendChild(ov);ov.querySelector(".p-ok").onclick=()=>botaoPausa(false);ov.querySelector(".p-ok").focus({preventScroll:true});
   const pb=document.getElementById("pausa-foco");if(pb)pb.textContent="▶ Continuar";return true;}
 function retomarJogo(){if(!PAUSA.on)return;const j=PAUSA.j;PAUSA.on=false;const palco=$("#palco-"+j);const ov=palco&&palco.querySelector(".pausa-ov");if(ov)ov.remove();
   const pb=document.getElementById("pausa-foco");if(pb)pb.textContent="⏸ Pausar";
@@ -3698,7 +3713,7 @@ function retomarJogo(){if(!PAUSA.on)return;const j=PAUSA.j;PAUSA.on=false;const 
   else if(j==="eco"){E.pausado=false;E.timer=setTimeout(ecoTick,700);}
   else if(j==="ponte"){P.pausado=false;}
   else if(j==="letras"){Ls.fim+=Date.now()-PAUSA.t0;Ls.pausado=false;const i=$("#ls-in");if(i)i.focus({preventScroll:true});}}
-function botaoPausa(pausar){if(typeof TREINO!=="undefined"&&TREINO.ativo){treinoPausar(pausar);return;}if(pausar)pausarJogo();else retomarJogo();}
+function botaoPausa(pausar){if(pausar&&telaAtual==="andantes"&&ENS.andantes.coachAberto)return;if(typeof TREINO!=="undefined"&&TREINO.ativo){treinoPausar(pausar);return;}if(pausar)pausarJogo();else retomarJogo();}
 {const base=treinoPausar;treinoPausar=function(p){base(p);if(p)pausarJogo();else retomarJogo();};}
 document.addEventListener("keydown",e=>{if(!PAUSA.on)return;if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopImmediatePropagation();botaoPausa(false);}else if(e.key!=="Escape"){e.stopImmediatePropagation();}},true);
 document.addEventListener("click",e=>{if(e.target.closest("button[id$='-parar']")&&PAUSA.on){PAUSA.on=false;const s=estadoDe(PAUSA.j);s.pausado=false;}},true);
@@ -5322,11 +5337,11 @@ window.__neurobicaMaratona = {
 
 {const css=document.createElement("style");css.textContent="/* Esferas: transformações sem alterar a geometria do layout a cada quadro. */\n.andantes{contain:layout paint;isolation:isolate}\n.andantes button{touch-action:manipulation;transition:none;will-change:transform}\nhtml.foco .andantes button{width:clamp(44px,min(12cqi,8.5vh),76px);height:clamp(44px,min(12cqi,8.5vh),76px);font-size:clamp(15px,3.2vh,30px)}\n.andantes{container-type:inline-size}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(100dvh - 260px))}\nhtml.modo-celular.foco #palco-andantes,html.aparelho-fraco.foco #palco-andantes{filter:none;animation:none;box-shadow:none}\nhtml.modo-celular.foco #palco-andantes::before,html.aparelho-fraco.foco #palco-andantes::before{display:none}\nhtml.modo-celular.foco #palco-andantes .faisca,html.aparelho-fraco.foco #palco-andantes .faisca{display:none}";document.head.appendChild(css);}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){Cerebro.retomar();return;}
-  const st=ENS.andantes;if(telaAtual==="andantes"&&st.ativo&&!st.pausado&&!st.coachAberto){botaoPausa(true);}
+  const st=ENS.andantes;if(telaAtual==="andantes"&&st.ativo&&!st.pausado&&!st.coachAberto){st._andInterrupcoes=(st._andInterrupcoes||0)+1;st._andMotivo="Aplicativo em segundo plano.";botaoPausa(true);}
 });
 
 {const css=document.createElement("style");css.textContent="/* Letras Andantes: altura suficiente para as linhas e alvos sem sobreposição. */\nhtml.foco .andantes{min-height:max(340px,calc(var(--and-rows,5)*84px));height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.foco .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);font-size:clamp(14px,calc(var(--and-diam,44px)*.33),26px)}\nhtml.foco #palco-andantes .andantes .alvo-topo b{width:64px;height:64px;font-size:25px}\nhtml.foco #palco-andantes .andantes .alvo-topo small{width:36px;height:36px}\n";document.head.appendChild(css);}
-window.neurobicaEsferasDiagnostico=()=>({reserva:[...AND_CACHE].map(([n,fila])=>({esferas:n,campos:fila.length})),modelos:AND_MODELOS.size,ativo:!!ENS.andantes.ativo,medicao:ENS.andantes._andPerf||null});
+window.neurobicaEsferasDiagnostico=()=>({reserva:[...AND_CACHE].map(([n,fila])=>({esferas:n,campos:fila.length})),modelos:AND_MODELOS.size,ativo:!!ENS.andantes.ativo,medicao:ENS.andantes._andPerf||null,interrupcoes:ENS.andantes._andInterrupcoes||0,frequenciaReduzida:ENS.andantes._andFps===30});
 
 {const css=document.createElement("style");css.textContent="#palco-andantes .tempo-barra{transform-origin:left center}\n#palco-andantes .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);box-sizing:border-box}\nhtml.foco #palco-andantes .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px)}\n#palco-andantes .andantes button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:2px}\n";document.head.appendChild(css);}
 
