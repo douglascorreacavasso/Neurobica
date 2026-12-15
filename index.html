@@ -1236,7 +1236,7 @@ function avisoFim(palco,titulo,texto){
   const sec=palco.closest("[data-cat]");const cor=sec?getComputedStyle(sec).getPropertyValue("--cat").trim():corVar("--num");
   const n=Neuronio(palco.querySelector("canvas"),{sx:.5,sy:.42,raio:.42,ay:.95});requestAnimationFrame(()=>n.disparar(cor));
   if(typeof TREINO!=="undefined"&&TREINO.ativo&&!TREINO.saindo&&telaAtual===TREINO.fila[TREINO.i])fimExercicioTreino(palco);else if(typeof aoFimAvulso==="function")aoFimAvulso(palco);else if(typeof acoesFim==="function")acoesFim(palco);}
-function sacudir(palco,certo){palco.classList.remove("acerto","erro");void palco.offsetWidth;palco.classList.add(certo?"acerto":"erro");if(certo){faiscas(palco);Cerebro.disparar();}}
+function sacudir(palco,certo){if(palco.id==="palco-andantes"&&(window.NEURO_MOVEL||window.NEURO_FRACO))return;palco.classList.remove("acerto","erro");void palco.offsetWidth;palco.classList.add(certo?"acerto":"erro");if(certo){faiscas(palco);Cerebro.disparar();}}
 
 /* ================= TINTA OU NOME ================= */
 const CORES=[{id:"vermelho",nome:"VERMELHO",v:"var(--tinta-vermelho)"},{id:"azul",nome:"AZUL",v:"var(--tinta-azul)"},{id:"verde",nome:"VERDE",v:"var(--tinta-verde)"},{id:"amarelo",nome:"AMARELO",v:"var(--tinta-amarelo)"},{id:"roxo",nome:"ROXO",v:"var(--tinta-roxo)"}];
@@ -1737,7 +1737,7 @@ function responderEns(j,v){
   if(certo&&v!==null){(st.rts[it.tipo]=st.rts[it.tipo]||[]).push(rt);}
   itemAtual={tipo:it.tipo,enunciado:it.enunciado||null,gabarito:it.enunciado?(it.gab!=null?String(it.gab):it.certa):null,resposta:vv,p:it.p||null};st.n++;passo(j,certo);registrar(j,certo,certo&&v!==null?rt:null);
   const palco=$("#palco-"+j);retorno(palco,certo,it.texto?it.texto(vv,certo):(v===null&&it.certa!==null?"tempo esgotado":(certo?(v===null?"segurou":rt+" ms"):"errado · certo: "+mostrarCerta(j,it))));
-  hud(j,extraEns(j));
+  if(j!=="andantes"||!document.documentElement.classList.contains("foco"))hud(j,extraEns(j));
   let motivo=null;try{if(typeof coachDecidir==="function"&&st.ativo)motivo=coachDecidir(j,st,it,certo,v===null?null:vv);}catch(e){}
   const vigente=()=>st.ativo&&(j!=="andantes"||(!st.pausado&&st.it===it));
   if(motivo&&st.n<def.max){const id=setTimeout(()=>{if(vigente())coachPausa(j,motivo,it,vv,certo,()=>{if(vigente())proximoEns(j);});},certo?300:700);if(j==="andantes")st.timers.push(id);}
@@ -1748,7 +1748,7 @@ function extraEns(j){const st=ENS[j],def=JOGOS[j];
   if(def.extra)return def.extra(st);
   if(def.medida==="conflito"){const a=mediana(st.rts.inc||[]),b=mediana(st.rts.cong||[]);return{rot:"Custo do conflito",val:a!=null&&b!=null?Math.round(a-b)+" ms":"—"};}
   if(def.medida==="gonogo")return{rot:"Alarmes falsos",val:String(st.fa)};return undefined;}
-function fimEns(j){const st=ENS[j],def=JOGOS[j];if(!st.ativo)return;st.ativo=false;st.it=null;if(j==="andantes"){andParar(st);st.coachAberto=false;}st.timers.forEach(clearTimeout);st.timers=[];travarEns(j,false);
+function fimEns(j){const st=ENS[j],def=JOGOS[j];if(!st.ativo)return;st.ativo=false;st.it=null;if(j==="andantes"){andParar(st);st.coachAberto=false;andAtualizarPainel();}st.timers.forEach(clearTimeout);st.timers=[];travarEns(j,false);
   const s=sj(j);const ex=extraEns(j);const ac=s.t?Math.round(100*s.ok/s.t):0;const rt=s.rts.length?Math.round(mediana(s.rts))+" ms":"—";
   s.extra=ex?`${ex.rot.toLowerCase()} ${ex.val}`:`nível ${Math.round(perfil(j).d)}`;
   avisoFim($("#palco-"+j),"Partida encerrada",`Acerto <b>${ac}%</b> · tempo mediano <b>${rt}</b>${ex?` · ${ex.rot.toLowerCase()} <b>${ex.val}</b>`:""}. Dificuldade agora: <b>${Math.round(perfil(j).d)}</b> de 100.`);hud(j,ex);}
@@ -3124,6 +3124,7 @@ addEventListener("hashchange",()=>{const r=document.getElementById("resultado");
 const AND_L="ABCDEFGHJKLMNPQRSTUVWXZ",AND_LETRAS=AND_L.split("");
 const AND_CACHE=new Map(),AND_MODELOS=new Map();
 const AND_RESERVA=16;
+let andCacheFallbacks=0;
 function andPar(evitar){for(let t=0;t<200;t++){const a=escolha(AND_LETRAS),b=escolha(AND_LETRAS);if(a===b)continue;const p=a+b;if(!evitar.includes(p))return p;}return AND_LETRAS.flatMap(a=>AND_LETRAS.filter(b=>b!==a).map(b=>a+b)).find(p=>!evitar.includes(p));}
 function andParecido(alvo,evitar){const ops=[alvo[1]+alvo[0],alvo[0]+escolha(AND_L.split("")),escolha(AND_L.split(""))+alvo[1]].filter(p=>p[0]!==p[1]&&!evitar.includes(p));return ops.length?escolha(ops):andPar(evitar);}
 function andMontarCampo(st,p){/* posição controlada (pedido do doug: não é sorteio puro): grade de 4 colunas, uma casa por círculo, casas espalhadas por quadrante;
@@ -3134,17 +3135,18 @@ function andMontarCampo(st,p){/* posição controlada (pedido do doug: não é s
     const c=escolha(livres.filter(c=>cont[quad(c)]===min));esc.push(c);cont[quad(c)]++;}
   const pares=[];st.campo=esc.map(c=>{const par=andPar(pares);pares.push(par);const cw=100/cols,ch=68/rows;
     return{par,cx:(c%cols+.5)*cw,cy:26+(Math.floor(c/cols)+.5)*ch,ax:cw*.12,ay:ch*.1,fx:.6+Math.random()*.8,fy:.6+Math.random()*.8,ph:Math.random()*6.28};});}
-function andPrecarregar(n){let fila=AND_CACHE.get(n);if(!fila){fila=[];AND_CACHE.set(n,fila);}
-  while(fila.length<AND_RESERVA){const st={};andMontarCampo(st,{n});fila.push(st.campo);}
-}
+function andPrecarregar(n){andRepor(n);}
 function andModelo(n){if(!AND_MODELOS.has(n)){const t=document.createElement("template");
   t.innerHTML='<div class="ens"><div class="andantes"><div class="alvo-topo"><b></b><small title="próximo"></small></div>'+Array.from({length:n},(_,i)=>'<button type="button" data-cel="'+i+'"></button>').join("")+'</div></div><div class="tempo-barra"></div><div class="ens-prog"></div>';
   AND_MODELOS.set(n,t);}
   return AND_MODELOS.get(n);
 }
-function andCampo(st,p){let fila=AND_CACHE.get(p.n);if(!fila||!fila.length){andPrecarregar(p.n);fila=AND_CACHE.get(p.n);}
-  st.campo=fila.shift();
+function andCampo(st,p){const fila=AND_CACHE.get(p.n);if(fila&&fila.length){st.campo=fila.shift();return;}
+  andCacheFallbacks++;andMontarCampo(st,p);
 }
+function andRepor(n,limite=AND_RESERVA){let fila=AND_CACHE.get(n);if(!fila){fila=[];AND_CACHE.set(n,fila);}const st={};
+  for(let i=0;i<limite&&fila.length<AND_RESERVA;i++){andMontarCampo(st,{n});fila.push(st.campo);}}
+function andPreencherEmFatias(){for(let n=6;n<=15;n++)andRepor(n,1);}
 function andRender(palco,st,it,max){
   let campo=palco.querySelector(".andantes");
   if(!campo||campo.querySelectorAll("button[data-cel]").length!==st.campo.length){palco.replaceChildren(andModelo(st.campo.length).content.cloneNode(true));campo=palco.querySelector(".andantes");}
@@ -3176,11 +3178,12 @@ function andLaco(palco,st,vel){
     if(andInterromper(st,t))return;st._andUltimoQuadro=t;
     const delta=ultimo===null?0:Math.max(0,t-ultimo);ultimo=t;
     if(!document.hidden){st._andFase=(st._andFase||0)+delta*vel;acum+=delta;janela+=delta;quadros++;if(delta>50)atrasos++;maior=Math.max(maior,delta);
+      const tot=st._andTotais;if(tot){tot.ms+=delta;tot.callbacks++;if(delta>50)tot.atrasos++;tot.maior=Math.max(tot.maior,delta);}
       if(janela>=2000){st._andPerf={fpsCallbacks:Math.round(quadros*1000/janela),fpsMedido:Math.round(desenhos*1000/janela),fpsAlvo:fps,atrasos,maiorIntervaloMs:Math.round(maior),esferas:bolas.length};
         if(window.NEURO_MOVEL&&fps>30&&(atrasos>=3||st._andPerf.fpsCallbacks<35)){fps=30;st._andFps=30;intervalo=1000/30;}
         janela=quadros=desenhos=atrasos=maior=0;}
     }
-    if(!document.hidden&&acum>=intervalo){acum%=intervalo;desenhos++;
+    if(!document.hidden&&acum>=intervalo){acum%=intervalo;desenhos++;if(st._andTotais)st._andTotais.desenhos++;
       for(const {bt,c} of bolas){const [x,y]=andPos(c,st._andFase,1);bt.style.transform="translate(-50%,-50%) translate("+((x-c.cx)*W/100).toFixed(2)+"px,"+((y-c.cy)*H/100).toFixed(2)+"px)";}
     }
     st._laco=requestAnimationFrame(passo);
@@ -3203,7 +3206,7 @@ function andAtivarRodada(palco,st,it){
   if(!andValida(palco,st,it)||it.aberto)return false;
   if(st._andInicio!=null)cancelAnimationFrame(st._andInicio);st._andInicio=null;
   const barra=palco.querySelector(".tempo-barra");
-  it.aberto=true;st.t0=performance.now();st._andUltimoQuadro=st.t0;if(it.aoFinal)it.aoFinal(palco);
+  it.aberto=true;st.t0=performance.now();st._andUltimoQuadro=st.t0;if(st._andTotais)st._andTotais.rodadas++;if(it.aoFinal)it.aoFinal(palco);
   const prazo=it.prazo*(typeof APRENDER!=="undefined"&&APRENDER.on?10:1);
   if(typeof barra.animate==="function"){st._andBarra=barra.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}],{duration:prazo,fill:"forwards",easing:"linear"});}
   else{barra.style.transition="transform "+prazo+"ms linear";barra.style.transform="scaleX(0)";}
@@ -3222,7 +3225,7 @@ const LOTE8={
     regra:"No topo aparece um <b>par de letras</b>. Ache o círculo com <b>esse mesmo par</b>, na mesma ordem, e toque nele. Os círculos se movem devagar; o próximo par já aparece pequeno ao lado.",
     inicio:"Trinta pares. Olhe o par do topo e varra a tela em vez de seguir um círculo só.",resposta:"grade",
     params:d=>({n:Math.round(tab(d,[[0,6],[100,15]])),vel:tab(d,[[0,.35],[100,.9]]),parecidos:d<35?0:d<70?1:2,prazo:Math.round(tab(d,[[0,7000],[100,3200]]))}),
-    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st._andFase=0;st._andFps=0;st._andPerf=null;st._andInterrupcoes=0;st._andMotivo="";st.t0anim=performance.now();for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);}},
+    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st._andFase=0;st._andFps=0;st._andPerf=null;st._andInterrupcoes=0;st._andMotivo="";st._andTotais={ms:0,callbacks:0,desenhos:0,atrasos:0,maior:0,rodadas:0};st._andCacheInicial=andCacheFallbacks;st.t0anim=performance.now();for(let n=6;n<=15;n++){andModelo(n);if(!AND_CACHE.has(n))andRepor(n,1);}},
     gerar(p,st){const mudou=!st.campo||st.campo.length!==p.n;if(mudou)andCampo(st,p);const idx=[...st.campo.keys()];
       let alvo=st.proximo!=null&&st.proximo<st.campo.length?st.proximo:escolha(idx);
       if(st.proximoPar){const achou=st.campo.findIndex(c=>c.par===st.proximoPar);if(achou>=0)alvo=achou;else st.campo[alvo].par=st.proximoPar;}
@@ -5110,11 +5113,11 @@ mostrar();
   setTimeout(()=>{c.style.opacity="0";setTimeout(()=>{c.remove();Cerebro.retomar();},480);moverBolha();},380);};
   const pronto=async()=>{const c=document.getElementById("carregando");if(!c)return;
     const quadro=()=>new Promise(r=>setTimeout(r,0));
-    for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);const pct=70+2*(n-5);cargaBarra.style.width=pct+"%";if(cargaPct)cargaPct.textContent=pct+"%";cargaTxt.textContent="Preparando movimentos e esferas…";await quadro();}
+    for(let k=0;k<AND_RESERVA;k++){andPreencherEmFatias();if(k===0)for(let n=6;n<=15;n++)andModelo(n);const pct=70+Math.round(20*(k+1)/AND_RESERVA);cargaBarra.style.width=pct+"%";if(cargaPct)cargaPct.textContent=pct+"%";cargaTxt.textContent="Preparando movimentos e esferas…";await quadro();}
     cargaTxt.textContent="Preparando fontes e interface…";
     await Promise.race([document.fonts?document.fonts.ready:Promise.resolve(),new Promise(r=>setTimeout(r,1800))]);
-    requestAnimationFrame(()=>requestAnimationFrame(tirar));};
-  pronto();})();
+    if(document.hidden)tirar();else requestAnimationFrame(()=>requestAnimationFrame(tirar));};
+  pronto().catch(e=>{console.warn("Pré-carregamento parcial",e);tirar();});})();
 /* ===== MARATONA 27/11 (módulo do Triângulo) ===== */
 // NEUROBICA: modo maratona com contador de tempo e contas que aceleram (modo desenvolver + Claude, 2026-11-27 09:23:35)
 const Maratona = (function () {
@@ -5341,9 +5344,30 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden){Cerebro.r
 });
 
 {const css=document.createElement("style");css.textContent="/* Letras Andantes: altura suficiente para as linhas e alvos sem sobreposição. */\nhtml.foco .andantes{min-height:max(340px,calc(var(--and-rows,5)*84px));height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.foco .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);font-size:clamp(14px,calc(var(--and-diam,44px)*.33),26px)}\nhtml.foco #palco-andantes .andantes .alvo-topo b{width:64px;height:64px;font-size:25px}\nhtml.foco #palco-andantes .andantes .alvo-topo small{width:36px;height:36px}\n";document.head.appendChild(css);}
-window.neurobicaEsferasDiagnostico=()=>({reserva:[...AND_CACHE].map(([n,fila])=>({esferas:n,campos:fila.length})),modelos:AND_MODELOS.size,ativo:!!ENS.andantes.ativo,medicao:ENS.andantes._andPerf||null,interrupcoes:ENS.andantes._andInterrupcoes||0,frequenciaReduzida:ENS.andantes._andFps===30});
+function andDiagnostico(st){
+  const t=st._andTotais;return {versao:"esferas-2026-12-15",modo:window.NEURO_MOVEL?"celular":"computador",aparelhoFraco:!!window.NEURO_FRACO,
+    tela:{largura:innerWidth,altura:innerHeight},reserva:[...AND_CACHE].map(([n,fila])=>({esferas:n,campos:fila.length})),
+    modelos:AND_MODELOS.size,ativo:!!st.ativo,medicao:st._andPerf||null,interrupcoes:st._andInterrupcoes||0,frequenciaReduzida:st._andFps===30,
+    geracoesEmergenciais:Math.max(0,andCacheFallbacks-(st._andCacheInicial??andCacheFallbacks)),
+    sessao:t&&t.ms>0?{segundos:Math.round(t.ms/100)/10,atualizacoesPorSegundo:Math.round(t.desenhos*1000/t.ms),callbacksPorSegundo:Math.round(t.callbacks*1000/t.ms),atrasos:t.atrasos,maiorIntervaloMs:Math.round(t.maior),rodadasIniciadas:t.rodadas}:null};
+}
+window.neurobicaEsferasDiagnostico=()=>andDiagnostico(ENS.andantes);
+function andAtualizarPainel(){const p=document.getElementById("and-diagnostico");if(!p)return;
+  const d=andDiagnostico(ENS.andantes),t=d.sessao;
+  p.textContent=t?"Atualizações/s: "+t.atualizacoesPorSegundo+" · maior intervalo: "+t.maiorIntervaloMs+" ms · interrupções: "+d.interrupcoes+" · rodadas iniciadas: "+t.rodadasIniciadas:"Jogue uma partida para obter medições deste aparelho.";
+}
+{const sec=$("#tela-andantes");const box=document.createElement("details");box.className="sobre pn and-diagnostico-box";
+ box.innerHTML='<summary>Diagnóstico de desempenho das esferas</summary><p id="and-diagnostico"></p><p>As atualizações por segundo são estimativas do motor, não uma medição física do FPS da tela.</p><button class="botao sec" type="button">Baixar diagnóstico (JSON)</button>';
+ sec.appendChild(box);box.addEventListener("toggle",()=>{if(box.open)andAtualizarPainel();});
+ box.querySelector("button").onclick=()=>{const blob=new Blob([JSON.stringify(andDiagnostico(ENS.andantes),null,2)],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="neurobica-esferas-diagnostico.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);};
+ andAtualizarPainel();
+}
+setInterval(()=>{if(!document.hidden&&!document.getElementById("carregando")&&!document.documentElement.classList.contains("foco")&&!ENS.andantes.ativo)andPreencherEmFatias();},1500);
+
 
 {const css=document.createElement("style");css.textContent="#palco-andantes .tempo-barra{transform-origin:left center}\n#palco-andantes .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);box-sizing:border-box}\nhtml.foco #palco-andantes .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px)}\n#palco-andantes .andantes button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:2px}\n";document.head.appendChild(css);}
+
+{const css=document.createElement("style");css.textContent=".and-diagnostico-box{margin-top:12px;padding:12px;overflow-wrap:anywhere}\n.and-diagnostico-box p{line-height:1.5;margin:10px 0}\nhtml.foco .and-diagnostico-box{display:none!important}";document.head.appendChild(css);}
 
 })();
 </script>
