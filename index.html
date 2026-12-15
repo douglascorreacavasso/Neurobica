@@ -1709,7 +1709,7 @@ function montarSecao(j,def){
 }
 function travarEns(j,ativo){const sec=$("#tela-"+j);sec.querySelector(`#${j}-comecar`).disabled=ativo;sec.querySelector(`#${j}-parar`).disabled=!ativo;
   sec.querySelectorAll(".ens-botoes button").forEach(b=>b.disabled=!ativo);}
-function comecarEns(j){const st=ENS[j],def=JOGOS[j];st.ativo=true;st.pausado=false;st.n=0;st.errSeg=0;st.demSeg=0;st.coachPrimeiro=false;st.fase=(typeof FASES!=="undefined"&&FASES[j])?FASES[j].f(def.params(perfil(j).d)):null;st.dFase=perfil(j).d;st.rts={};st.fa=0;sj(j);if(def.preparar)def.preparar(st);travarEns(j,true);proximoEns(j);}
+function comecarEns(j){const st=ENS[j],def=JOGOS[j];st.ativo=true;st.pausado=false;st.coachAberto=false;st.n=0;st.errSeg=0;st.demSeg=0;st.coachPrimeiro=false;st.fase=(typeof FASES!=="undefined"&&FASES[j])?FASES[j].f(def.params(perfil(j).d)):null;st.dFase=perfil(j).d;st.rts={};st.fa=0;sj(j);if(def.preparar)def.preparar(st);travarEns(j,true);proximoEns(j);}
 function proximoEns(j){
   const st=ENS[j],def=JOGOS[j];if(!st.ativo||st.pausado)return;if(st.n>=def.max){fimEns(j);return;}
   const p=def.params(perfil(j).d);const it=def.gerar(p,st);it.p=p;st.it=it;st.clique=[];it.aberto=false;const palco=$("#palco-"+j);
@@ -1718,6 +1718,7 @@ function proximoEns(j){
   st.timers.push(setTimeout(()=>{if(st.it!==it||!st.ativo||st.pausado)return;
     if(j==="andantes")andRender(palco,st,it,def.max);
     else palco.innerHTML=`<div class="ens">${it.final}</div><div class="tempo-barra"></div><div class="ens-prog">${st.n+1} / ${def.max}</div>`;
+    if(j==="andantes"){andAbrirRodada(palco,st,it);return;}
     it.aberto=true;st.t0=performance.now();
     if(it.aoFinal)it.aoFinal(palco);
     const prazo=(it.prazo||(def.resposta==="grade"?4000+it.n*1500:p.prazo))*(typeof APRENDER!=="undefined"&&APRENDER.on?10:1);
@@ -1728,7 +1729,7 @@ function proximoEns(j){
 }
 function responderEns(j,v){
   const st=ENS[j],def=JOGOS[j],it=st.it;if(!st.ativo||!it||!it.aberto)return;it.aberto=false;if(j==="andantes")andParar(st);st.timers.forEach(clearTimeout);st.timers=[];
-  const rt=Math.round(performance.now()-st.t0);const vv=v===null?null:String(v).replace(/\s/g,"").replace(",",def.resposta==="digitar"?".":",");
+  const rt=Math.max(0,Math.round(performance.now()-st.t0));const vv=v===null?null:String(v).replace(/\s/g,"").replace(",",def.resposta==="digitar"?".":",");
   const certo=def.conferir?def.conferir(vv,it,st):vv===it.certa;
   if((it.tipo==="nogo"||it.tipo==="stop")&&v!==null)st.fa++;
   if(def.aoResponder)def.aoResponder(st,it,certo,vv);
@@ -1746,7 +1747,7 @@ function extraEns(j){const st=ENS[j],def=JOGOS[j];
   if(def.extra)return def.extra(st);
   if(def.medida==="conflito"){const a=mediana(st.rts.inc||[]),b=mediana(st.rts.cong||[]);return{rot:"Custo do conflito",val:a!=null&&b!=null?Math.round(a-b)+" ms":"—"};}
   if(def.medida==="gonogo")return{rot:"Alarmes falsos",val:String(st.fa)};return undefined;}
-function fimEns(j){const st=ENS[j],def=JOGOS[j];if(!st.ativo)return;st.ativo=false;st.it=null;if(j==="andantes")andParar(st);st.timers.forEach(clearTimeout);st.timers=[];travarEns(j,false);
+function fimEns(j){const st=ENS[j],def=JOGOS[j];if(!st.ativo)return;st.ativo=false;st.it=null;if(j==="andantes"){andParar(st);st.coachAberto=false;}st.timers.forEach(clearTimeout);st.timers=[];travarEns(j,false);
   const s=sj(j);const ex=extraEns(j);const ac=s.t?Math.round(100*s.ok/s.t):0;const rt=s.rts.length?Math.round(mediana(s.rts))+" ms":"—";
   s.extra=ex?`${ex.rot.toLowerCase()} ${ex.val}`:`nível ${Math.round(perfil(j).d)}`;
   avisoFim($("#palco-"+j),"Partida encerrada",`Acerto <b>${ac}%</b> · tempo mediano <b>${rt}</b>${ex?` · ${ex.rot.toLowerCase()} <b>${ex.val}</b>`:""}. Dificuldade agora: <b>${Math.round(perfil(j).d)}</b> de 100.`);hud(j,ex);}
@@ -3153,33 +3154,48 @@ function andRender(palco,st,it,max){
   palco.querySelectorAll(".retorno,.faisca").forEach(e=>e.remove());palco.querySelector(".ens-prog").textContent=(st.n+1)+" / "+max;
 }
 function andPos(c,t,vel){const w=t/1000*vel;return[clamp(c.cx+c.ax*Math.sin(w*c.fx+c.ph),6,94),clamp(c.cy+c.ay*Math.cos(w*c.fy+c.ph),26,94)];}
-function andParar(st){if(st._laco)cancelAnimationFrame(st._laco);st._laco=null;if(st._andResize){st._andResize.disconnect();st._andResize=null;}if(st._andResizeFn){removeEventListener("resize",st._andResizeFn);st._andResizeFn=null;}}
+function andParar(st){if(st._andInicio!=null)cancelAnimationFrame(st._andInicio);st._andInicio=null;if(st._andBarra){st._andBarra.cancel();st._andBarra=null;}if(st._laco!=null)cancelAnimationFrame(st._laco);st._laco=null;if(st._andResize){st._andResize.disconnect();st._andResize=null;}if(st._andResizeFn){removeEventListener("resize",st._andResizeFn);st._andResizeFn=null;}}
 function andLaco(palco,st,vel){
-  andParar(st);
   const campo=palco.querySelector(".andantes");if(!campo)return;
   const it=st.it,bolas=[...campo.querySelectorAll("button[data-cel]")].map(bt=>({bt,c:st.campo[+bt.dataset.cel]}));
-  let W=campo.clientWidth,H=campo.clientHeight,ultimo=null,acum=0,janela=0,quadros=0,atrasos=0,maior=0;
+  let W=campo.clientWidth,H=campo.clientHeight,ultimo=null,acum=0,janela=0,quadros=0,desenhos=0,atrasos=0,maior=0;
   const medir=()=>{W=campo.clientWidth;H=campo.clientHeight;const rows=Math.max(3,Math.ceil(bolas.length/4)+1);
     campo.style.setProperty("--and-diam",Math.floor(Math.min(76,W*.19,H*.68/rows*.78))+"px");};
   medir();
   if(typeof ResizeObserver!=="undefined"){st._andResize=new ResizeObserver(medir);st._andResize.observe(campo);}
   else{st._andResizeFn=medir;addEventListener("resize",medir);}
   bolas.forEach(({bt,c})=>{bt.style.left=c.cx+"%";bt.style.top=c.cy+"%";});
-  let fps=window.NEURO_FRACO?30:window.NEURO_MOVEL?45:60;let intervalo=1000/fps;
+  let fps=st._andFps||(window.NEURO_FRACO?30:window.NEURO_MOVEL?45:60);let intervalo=1000/fps;
   const passo=t=>{
     if(!st.ativo||st.pausado||st.it!==it||!it.aberto||!campo.isConnected){andParar(st);return;}
-    const delta=ultimo===null?intervalo:Math.max(0,t-ultimo);ultimo=t;
-    if(!document.hidden){acum+=delta;janela+=delta;quadros++;if(delta>50)atrasos++;maior=Math.max(maior,delta);
-      if(janela>=2000){st._andPerf={fpsMedido:Math.round(quadros*1000/janela),fpsAlvo:fps,atrasos,maiorIntervaloMs:Math.round(maior),esferas:bolas.length};
-        if(window.NEURO_MOVEL&&fps>30&&(atrasos>=3||st._andPerf.fpsMedido<35)){fps=30;intervalo=1000/30;}
-        janela=quadros=atrasos=maior=0;}
+    const delta=ultimo===null?0:Math.max(0,t-ultimo);ultimo=t;
+    if(!document.hidden){st._andFase=(st._andFase||0)+delta*vel;acum+=delta;janela+=delta;quadros++;if(delta>50)atrasos++;maior=Math.max(maior,delta);
+      if(janela>=2000){st._andPerf={fpsCallbacks:Math.round(quadros*1000/janela),fpsMedido:Math.round(desenhos*1000/janela),fpsAlvo:fps,atrasos,maiorIntervaloMs:Math.round(maior),esferas:bolas.length};
+        if(window.NEURO_MOVEL&&fps>30&&(atrasos>=3||st._andPerf.fpsCallbacks<35)){fps=30;st._andFps=30;intervalo=1000/30;}
+        janela=quadros=desenhos=atrasos=maior=0;}
     }
-    if(!document.hidden&&acum>=intervalo){acum%=intervalo;const dt=t-st.t0anim;
-      for(const {bt,c} of bolas){const [x,y]=andPos(c,dt,vel);bt.style.transform="translate(-50%,-50%) translate("+((x-c.cx)*W/100).toFixed(2)+"px,"+((y-c.cy)*H/100).toFixed(2)+"px)";}
+    if(!document.hidden&&acum>=intervalo){acum%=intervalo;desenhos++;
+      for(const {bt,c} of bolas){const [x,y]=andPos(c,st._andFase,1);bt.style.transform="translate(-50%,-50%) translate("+((x-c.cx)*W/100).toFixed(2)+"px,"+((y-c.cy)*H/100).toFixed(2)+"px)";}
     }
     st._laco=requestAnimationFrame(passo);
   };
-  passo(performance.now());
+  // Render the starting position immediately, without a one-frame jump to the cell centre.
+  for(const {bt,c} of bolas){const [x,y]=andPos(c,st._andFase||0,1);bt.style.transform="translate(-50%,-50%) translate("+((x-c.cx)*W/100).toFixed(2)+"px,"+((y-c.cy)*H/100).toFixed(2)+"px)";}
+  ultimo=performance.now();st._laco=requestAnimationFrame(passo);
+}
+function andAbrirRodada(palco,st,it){
+  const barra=palco.querySelector(".tempo-barra");barra.style.width="100%";barra.style.transform="scaleX(1)";barra.style.transition="none";
+  const valido=()=>st.ativo&&!st.pausado&&st.it===it&&!document.hidden&&palco.isConnected;
+  // Two animation callbacks allow the initial stimulus to be painted before response timing.
+  st._andInicio=requestAnimationFrame(()=>{if(!valido()){st._andInicio=null;return;}
+    st._andInicio=requestAnimationFrame(()=>{st._andInicio=null;if(!valido())return;
+      it.aberto=true;st.t0=performance.now();if(it.aoFinal)it.aoFinal(palco);
+      const prazo=it.prazo*(typeof APRENDER!=="undefined"&&APRENDER.on?10:1);
+      if(typeof barra.animate==="function"){st._andBarra=barra.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}],{duration:prazo,fill:"forwards",easing:"linear"});}
+      else{barra.style.transition="transform "+prazo+"ms linear";barra.style.transform="scaleX(0)";}
+      st.timers.push(setTimeout(()=>{if(valido()&&it.aberto)responderEns("andantes",null);},prazo));
+    });
+  });
 }
 
 const LOTE8={
@@ -3187,15 +3203,15 @@ const LOTE8={
     regra:"No topo aparece um <b>par de letras</b>. Ache o círculo com <b>esse mesmo par</b>, na mesma ordem, e toque nele. Os círculos se movem devagar; o próximo par já aparece pequeno ao lado.",
     inicio:"Trinta pares. Olhe o par do topo e varra a tela em vez de seguir um círculo só.",resposta:"grade",
     params:d=>({n:Math.round(tab(d,[[0,6],[100,15]])),vel:tab(d,[[0,.35],[100,.9]]),parecidos:d<35?0:d<70?1:2,prazo:Math.round(tab(d,[[0,7000],[100,3200]]))}),
-    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st.t0anim=performance.now();for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);}},
+    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st._andFase=0;st._andFps=0;st._andPerf=null;st.t0anim=performance.now();for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);}},
     gerar(p,st){const mudou=!st.campo||st.campo.length!==p.n;if(mudou)andCampo(st,p);const idx=[...st.campo.keys()];
       let alvo=st.proximo!=null&&st.proximo<st.campo.length?st.proximo:escolha(idx);
       if(st.proximoPar){const achou=st.campo.findIndex(c=>c.par===st.proximoPar);if(achou>=0)alvo=achou;else st.campo[alvo].par=st.proximoPar;}
       if(!mudou&&st.ultimoAlvo!=null&&st.ultimoAlvo!==alvo&&st.campo[st.ultimoAlvo]){const usados=st.campo.map(c=>c.par);const c=st.campo[st.ultimoAlvo];c.par=andPar(usados);}
-      for(let k=0;k<p.parecidos;k++){const outros=idx.filter(i=>i!==alvo);const i=escolha(outros);const usados=st.campo.map(c=>c.par);st.campo[i].par=andParecido(st.campo[alvo].par,usados);}
+      const outros=embaralhar(idx.filter(i=>i!==alvo));for(let k=0;k<p.parecidos;k++){const i=outros[k];const usados=st.campo.map(c=>c.par);st.campo[i].par=andParecido(st.campo[alvo].par,usados);}
       const prox=escolha(idx.filter(i=>i!==alvo));st.proximo=prox;st.proximoPar=st.campo[prox].par;st.ultimoAlvo=alvo;
-      const t=performance.now()-st.t0anim;const vel=p.vel;
-      const final=`<div class="andantes"><div class="alvo-topo"><b>${st.campo[alvo].par}</b><small title="próximo">${st.campo[prox].par}</small></div>${st.campo.map((c,i)=>{const[x,y]=andPos(c,t,vel);return `<button type="button" data-cel="${i}" style="left:${x}%;top:${y}%">${c.par}</button>`;}).join("")}</div>`;
+      const t=st._andFase||0;const vel=p.vel;
+      const final=`<div class="andantes"><div class="alvo-topo"><b>${st.campo[alvo].par}</b><small title="próximo">${st.campo[prox].par}</small></div>${st.campo.map((c,i)=>{const[x,y]=andPos(c,t,1);return `<button type="button" data-cel="${i}" style="left:${x}%;top:${y}%">${c.par}</button>`;}).join("")}</div>`;
       return{final,n:1,certa:String(alvo),tipo:p.parecidos?"parecidos":"x",prazo:p.prazo,aoFinal:palco=>andLaco(palco,st,vel),
         texto:(vv,ok)=>ok?"certo":`era o ${st.campo[alvo]?st.campo[alvo].par:""}`};},
     sobre:[["O que você faz","Vários círculos com pares de letras se movem devagar pela tela. No topo aparece o par que você precisa achar; toque no círculo com esse par, na mesma ordem. Ao lado, pequeno, já aparece o próximo."],
@@ -3672,7 +3688,7 @@ function retomarJogo(){if(!PAUSA.on)return;const j=PAUSA.j;PAUSA.on=false;const 
   const pb=document.getElementById("pausa-foco");if(pb)pb.textContent="⏸ Pausar";
   try{if(PAUSA.mar){PAUSA.mar=false;if(MAR.ativo&&MAR.relogio&&MAR.relogio.pausado)MAR.relogio=Maratona.relogio_iniciar(MAR.relogio,Date.now());}}catch(e){}
   if(!estadoDe(j).ativo)return;
-  if(ENS[j]){ENS[j].pausado=false;proximoEns(j);}
+  if(ENS[j]){ENS[j].pausado=false;if(j==="andantes"&&ENS[j].coachAberto)return;proximoEns(j);}
   else if(j==="tinta"){T.pausado=false;tintaProximo();}
   else if(j==="contas"){C.pausado=false;contasRodada();}
   else if(j==="eco"){E.pausado=false;E.timer=setTimeout(ecoTick,700);}
@@ -5301,10 +5317,14 @@ window.__neurobicaMaratona = {
 {const css=document.createElement("style");css.textContent="/* 14/12: layout em fluxo, sem controles fixos sobre o estímulo. */\n.tela,.controles,.controles .resp,.controles .ens-botoes,.ens-form{min-width:0;max-width:100%}\n.controles,.ens-form{flex-wrap:wrap}\n.controles button,.ens-form input,.ens-form button{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}\n.palco .aviso{min-width:0;max-width:min(48ch,100%);overflow-wrap:anywhere}\n.palco .aviso h3{overflow-wrap:anywhere}\n.foco-ferramentas{display:none}\nhtml.foco .foco-ferramentas{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-bottom:8px;min-width:0}\n.foco-ferramentas #ajuda-foco,.foco-ferramentas #pausa-foco{position:static;min-height:44px;max-width:100%;white-space:normal}\n.tela #tut-faixa{position:static;transform:none;width:100%;min-width:0;max-width:100%;margin-bottom:8px;overflow-wrap:anywhere}\nhtml.foco.tutorial .tela:not([hidden]){padding-top:8px}\nhtml.foco.em-treino .tela:not([hidden]){padding-top:8px}\n#treino-barra{max-width:100%;flex-wrap:wrap;justify-content:center;overflow-wrap:anywhere}\n#treino-barra .pts{flex-wrap:wrap;justify-content:center;min-width:0}\nhtml.foco #treino-barra{position:static;transform:none;width:100%;margin-bottom:8px}\n#treino-barra button{min-height:44px;max-width:100%}\nhtml.foco .tela:not([hidden]){min-height:0}\nhtml.foco .palco{min-height:max(240px,calc(100dvh - 210px))}\nhtml.foco.tutorial .palco,html.modo-celular.foco.tutorial .palco{min-height:max(240px,calc(100dvh - 330px))}\nhtml.modo-celular.foco .palco,html.foco.em-treino .palco{min-height:max(240px,calc(100dvh - 260px))}\nhtml.foco .tn .opcoes button{min-height:44px}\nhtml.foco .palco .coach,html.foco .palco .pausa-ov{z-index:10}\nhtml.foco .palco .lembrete{pointer-events:none}\n@media(max-width:760px),(max-height:480px){\n html.foco .palco,html.foco.tutorial .palco,html.modo-celular.foco .palco,html.modo-celular.foco.tutorial .palco,html.foco.em-treino .palco{min-height:max(240px,calc(100dvh - 270px));flex:0 0 auto}\n html.foco .controles .resp .botao,html.foco .controles .ens-botoes .botao{min-height:52px;flex:1 1 100px}\n .tut-caixa p{font-size:clamp(17px,4vw,24px)!important;margin-inline:12px}\n #tutorial,#preparo{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}\n .medidas{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}\n}\n@media(max-height:480px){#tutorial .tut-cena{padding:8px}#tutorial .tut-cena > span{width:min(110px,100%)!important;font-size:clamp(20px,16cqi,64px)!important}}";document.head.appendChild(css);}
 
 {const css=document.createElement("style");css.textContent="/* Esferas: transformações sem alterar a geometria do layout a cada quadro. */\n.andantes{contain:layout paint;isolation:isolate}\n.andantes button{touch-action:manipulation;transition:none;will-change:transform}\nhtml.foco .andantes button{width:clamp(44px,min(12cqi,8.5vh),76px);height:clamp(44px,min(12cqi,8.5vh),76px);font-size:clamp(15px,3.2vh,30px)}\n.andantes{container-type:inline-size}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(100dvh - 260px))}\nhtml.modo-celular.foco #palco-andantes,html.aparelho-fraco.foco #palco-andantes{filter:none;animation:none;box-shadow:none}\nhtml.modo-celular.foco #palco-andantes::before,html.aparelho-fraco.foco #palco-andantes::before{display:none}\nhtml.modo-celular.foco #palco-andantes .faisca,html.aparelho-fraco.foco #palco-andantes .faisca{display:none}";document.head.appendChild(css);}
-addEventListener("visibilitychange",()=>{if(!document.hidden)Cerebro.retomar();});
+addEventListener("visibilitychange",()=>{if(!document.hidden){Cerebro.retomar();return;}
+  const st=ENS.andantes;if(telaAtual==="andantes"&&st.ativo&&!st.pausado&&!st.coachAberto){botaoPausa(true);}
+});
 
 {const css=document.createElement("style");css.textContent="/* Letras Andantes: altura suficiente para as linhas e alvos sem sobreposição. */\nhtml.foco .andantes{min-height:max(340px,calc(var(--and-rows,5)*84px));height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.foco .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);font-size:clamp(14px,calc(var(--and-diam,44px)*.33),26px)}\nhtml.foco #palco-andantes .andantes .alvo-topo b{width:64px;height:64px;font-size:25px}\nhtml.foco #palco-andantes .andantes .alvo-topo small{width:36px;height:36px}\n";document.head.appendChild(css);}
 window.neurobicaEsferasDiagnostico=()=>({reserva:[...AND_CACHE].map(([n,fila])=>({esferas:n,campos:fila.length})),modelos:AND_MODELOS.size,ativo:!!ENS.andantes.ativo,medicao:ENS.andantes._andPerf||null});
+
+{const css=document.createElement("style");css.textContent="#palco-andantes .tempo-barra{transform-origin:left center}\n#palco-andantes .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);box-sizing:border-box}\nhtml.foco #palco-andantes .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px)}\n#palco-andantes .andantes button:focus-visible{outline:2px solid var(--stage-ink);outline-offset:2px}\n";document.head.appendChild(css);}
 
 })();
 </script>
