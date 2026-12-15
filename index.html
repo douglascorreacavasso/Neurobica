@@ -1715,13 +1715,9 @@ function proximoEns(j){
   const p=def.params(perfil(j).d);const it=def.gerar(p,st);it.p=p;st.it=it;st.clique=[];it.aberto=false;const palco=$("#palco-"+j);
   st.timers.forEach(clearTimeout);st.timers=[];
   let t=0;(it.quadros||[]).forEach(q=>{st.timers.push(setTimeout(()=>{if(st.it===it){palco.innerHTML=`<div class="ens">${q.html}</div>`;if(q.ao)q.ao(palco);}},t));t+=q.ms;});
-  st.timers.push(setTimeout(()=>{if(st.it!==it||!st.ativo)return;
-    if(j==="andantes"&&palco.querySelector(".andantes")&&palco.querySelectorAll(".andantes button[data-cel]").length===st.campo.length){
-       const campo=palco.querySelector(".andantes"),topo=campo.querySelector(".alvo-topo");
-       topo.querySelector("b").textContent=st.campo[+it.certa].par;topo.querySelector("small").textContent=st.campo[st.proximo].par;
-       campo.querySelectorAll("button[data-cel]").forEach(bt=>{bt.textContent=st.campo[+bt.dataset.cel].par;bt.classList.remove("on","errou");});
-       palco.querySelectorAll(".retorno,.faisca").forEach(e=>e.remove());palco.querySelector(".ens-prog").textContent=(st.n+1)+" / "+def.max;
-     }else palco.innerHTML=`<div class="ens">${it.final}</div><div class="tempo-barra"></div><div class="ens-prog">${st.n+1} / ${def.max}</div>`;
+  st.timers.push(setTimeout(()=>{if(st.it!==it||!st.ativo||st.pausado)return;
+    if(j==="andantes")andRender(palco,st,it,def.max);
+    else palco.innerHTML=`<div class="ens">${it.final}</div><div class="tempo-barra"></div><div class="ens-prog">${st.n+1} / ${def.max}</div>`;
     it.aberto=true;st.t0=performance.now();
     if(it.aoFinal)it.aoFinal(palco);
     const prazo=(it.prazo||(def.resposta==="grade"?4000+it.n*1500:p.prazo))*(typeof APRENDER!=="undefined"&&APRENDER.on?10:1);
@@ -1741,8 +1737,9 @@ function responderEns(j,v){
   const palco=$("#palco-"+j);retorno(palco,certo,it.texto?it.texto(vv,certo):(v===null&&it.certa!==null?"tempo esgotado":(certo?(v===null?"segurou":rt+" ms"):"errado · certo: "+mostrarCerta(j,it))));
   hud(j,extraEns(j));
   let motivo=null;try{if(typeof coachDecidir==="function"&&st.ativo)motivo=coachDecidir(j,st,it,certo,v===null?null:vv);}catch(e){}
-  if(motivo&&st.n<def.max)setTimeout(()=>{if(st.ativo)coachPausa(j,motivo,it,vv,certo,()=>{if(st.ativo)proximoEns(j);});},certo?300:700);   /* 01/12: treinador */
-  else setTimeout(()=>proximoEns(j),certo?420:1100);
+  const vigente=()=>st.ativo&&(j!=="andantes"||(!st.pausado&&st.it===it));
+  if(motivo&&st.n<def.max){const id=setTimeout(()=>{if(vigente())coachPausa(j,motivo,it,vv,certo,()=>{if(vigente())proximoEns(j);});},certo?300:700);if(j==="andantes")st.timers.push(id);}
+  else{const id=setTimeout(()=>{if(vigente())proximoEns(j);},certo?420:1100);if(j==="andantes")st.timers.push(id);}
 }
 function mostrarCerta(j,it){const b=(JOGOS[j].botoes||[]).find(x=>x[0]===it.certa);return b?b[1].replace(/[←→]/g,"").replace(/^[A-Z] · |· [A-Z]$/,"").trim():(it.certa===null?"não apertar":it.certa.replace(/,/g," "));}
 function extraEns(j){const st=ENS[j],def=JOGOS[j];
@@ -2801,7 +2798,7 @@ function ajustarZoom(palco){
   if(z<.65){palco.classList.add("foco-overflow");return;} // mantenha a leitura e permita rolagem em vez de miniaturizar.
   if(z<.995||z>1.04){zoomFocoOriginal.set(c,c.style.zoom);c.style.zoom=String(z);}
 }
-function agendarZoomFoco(p){if(!p||zoomFocoPendente.has(p))return;zoomFocoPendente.add(p);requestAnimationFrame(()=>{zoomFocoPendente.delete(p);ajustarZoom(p);});}
+function agendarZoomFoco(p){if(!p||p.id==="palco-andantes"||zoomFocoPendente.has(p))return;zoomFocoPendente.add(p);requestAnimationFrame(()=>{zoomFocoPendente.delete(p);ajustarZoom(p);});}
 const obsFoco=new MutationObserver(ms=>{if(!document.documentElement.classList.contains("foco"))return;
   for(const m of ms){const el=m.target.nodeType===1?m.target:m.target.parentElement;const p=el&&el.closest(".palco");if(p&&!el.closest(".coach,.pausa-ov,.lembrete,.retorno,.tempo-barra"))agendarZoomFoco(p);}});
 document.querySelectorAll(".palco").forEach(p=>obsFoco.observe(p,{childList:true,subtree:true,characterData:true}));
@@ -3123,7 +3120,8 @@ addEventListener("hashchange",()=>{const r=document.getElementById("resultado");
 
 /* ================= LOTE 8: Letras Andantes e Circuito Triplo ================= */
 const AND_L="ABCDEFGHJKLMNPQRSTUVWXZ",AND_LETRAS=AND_L.split("");
-const AND_CACHE=new Map();
+const AND_CACHE=new Map(),AND_MODELOS=new Map();
+const AND_RESERVA=16;
 function andPar(evitar){for(let t=0;t<200;t++){const a=escolha(AND_LETRAS),b=escolha(AND_LETRAS);if(a===b)continue;const p=a+b;if(!evitar.includes(p))return p;}return AND_LETRAS.flatMap(a=>AND_LETRAS.filter(b=>b!==a).map(b=>a+b)).find(p=>!evitar.includes(p));}
 function andParecido(alvo,evitar){const ops=[alvo[1]+alvo[0],alvo[0]+escolha(AND_L.split("")),escolha(AND_L.split(""))+alvo[1]].filter(p=>p[0]!==p[1]&&!evitar.includes(p));return ops.length?escolha(ops):andPar(evitar);}
 function andMontarCampo(st,p){/* posição controlada (pedido do doug: não é sorteio puro): grade de 4 colunas, uma casa por círculo, casas espalhadas por quadrante;
@@ -3134,23 +3132,49 @@ function andMontarCampo(st,p){/* posição controlada (pedido do doug: não é s
     const c=escolha(livres.filter(c=>cont[quad(c)]===min));esc.push(c);cont[quad(c)]++;}
   const pares=[];st.campo=esc.map(c=>{const par=andPar(pares);pares.push(par);const cw=100/cols,ch=68/rows;
     return{par,cx:(c%cols+.5)*cw,cy:26+(Math.floor(c/cols)+.5)*ch,ax:cw*.12,ay:ch*.1,fx:.6+Math.random()*.8,fy:.6+Math.random()*.8,ph:Math.random()*6.28};});}
-function andPrecarregar(n){if(AND_CACHE.has(n))return;const st={};andMontarCampo(st,{n});AND_CACHE.set(n,st.campo);}
-function andCampo(st,p){andPrecarregar(p.n);st.campo=AND_CACHE.get(p.n).map(c=>({...c}));AND_CACHE.delete(p.n);}
+function andPrecarregar(n){let fila=AND_CACHE.get(n);if(!fila){fila=[];AND_CACHE.set(n,fila);}
+  while(fila.length<AND_RESERVA){const st={};andMontarCampo(st,{n});fila.push(st.campo);}
+}
+function andModelo(n){if(!AND_MODELOS.has(n)){const t=document.createElement("template");
+  t.innerHTML='<div class="ens"><div class="andantes"><div class="alvo-topo"><b></b><small title="próximo"></small></div>'+Array.from({length:n},(_,i)=>'<button type="button" data-cel="'+i+'"></button>').join("")+'</div></div><div class="tempo-barra"></div><div class="ens-prog"></div>';
+  AND_MODELOS.set(n,t);}
+  return AND_MODELOS.get(n);
+}
+function andCampo(st,p){let fila=AND_CACHE.get(p.n);if(!fila||!fila.length){andPrecarregar(p.n);fila=AND_CACHE.get(p.n);}
+  st.campo=fila.shift();
+}
+function andRender(palco,st,it,max){
+  let campo=palco.querySelector(".andantes");
+  if(!campo||campo.querySelectorAll("button[data-cel]").length!==st.campo.length){palco.replaceChildren(andModelo(st.campo.length).content.cloneNode(true));campo=palco.querySelector(".andantes");}
+  campo.style.setProperty("--and-rows",Math.max(3,Math.ceil(st.campo.length/4)+1));
+  const topo=campo.querySelector(".alvo-topo");
+  topo.querySelector("b").textContent=st.campo[+it.certa].par;topo.querySelector("small").textContent=st.campo[st.proximo].par;
+  campo.querySelectorAll("button[data-cel]").forEach(bt=>{const c=st.campo[+bt.dataset.cel];bt.textContent=c.par;bt.classList.remove("on","errou");});
+  palco.querySelectorAll(".retorno,.faisca").forEach(e=>e.remove());palco.querySelector(".ens-prog").textContent=(st.n+1)+" / "+max;
+}
 function andPos(c,t,vel){const w=t/1000*vel;return[clamp(c.cx+c.ax*Math.sin(w*c.fx+c.ph),6,94),clamp(c.cy+c.ay*Math.cos(w*c.fy+c.ph),26,94)];}
 function andParar(st){if(st._laco)cancelAnimationFrame(st._laco);st._laco=null;if(st._andResize){st._andResize.disconnect();st._andResize=null;}if(st._andResizeFn){removeEventListener("resize",st._andResizeFn);st._andResizeFn=null;}}
 function andLaco(palco,st,vel){
   andParar(st);
   const campo=palco.querySelector(".andantes");if(!campo)return;
   const it=st.it,bolas=[...campo.querySelectorAll("button[data-cel]")].map(bt=>({bt,c:st.campo[+bt.dataset.cel]}));
-  let W=campo.clientWidth,H=campo.clientHeight,ultimo=-Infinity;
-  const medir=()=>{W=campo.clientWidth;H=campo.clientHeight;};
+  let W=campo.clientWidth,H=campo.clientHeight,ultimo=null,acum=0,janela=0,quadros=0,atrasos=0,maior=0;
+  const medir=()=>{W=campo.clientWidth;H=campo.clientHeight;const rows=Math.max(3,Math.ceil(bolas.length/4)+1);
+    campo.style.setProperty("--and-diam",Math.floor(Math.min(76,W*.19,H*.68/rows*.78))+"px");};
+  medir();
   if(typeof ResizeObserver!=="undefined"){st._andResize=new ResizeObserver(medir);st._andResize.observe(campo);}
   else{st._andResizeFn=medir;addEventListener("resize",medir);}
   bolas.forEach(({bt,c})=>{bt.style.left=c.cx+"%";bt.style.top=c.cy+"%";});
-  const intervalo=window.NEURO_FRACO?1000/30:window.NEURO_MOVEL?1000/45:1000/60;
+  let fps=window.NEURO_FRACO?30:window.NEURO_MOVEL?45:60;let intervalo=1000/fps;
   const passo=t=>{
     if(!st.ativo||st.pausado||st.it!==it||!it.aberto||!campo.isConnected){andParar(st);return;}
-    if(!document.hidden&&t-ultimo>=intervalo-1){ultimo=t;const dt=t-st.t0anim;
+    const delta=ultimo===null?intervalo:Math.max(0,t-ultimo);ultimo=t;
+    if(!document.hidden){acum+=delta;janela+=delta;quadros++;if(delta>50)atrasos++;maior=Math.max(maior,delta);
+      if(janela>=2000){st._andPerf={fpsMedido:Math.round(quadros*1000/janela),fpsAlvo:fps,atrasos,maiorIntervaloMs:Math.round(maior),esferas:bolas.length};
+        if(window.NEURO_MOVEL&&fps>30&&(atrasos>=3||st._andPerf.fpsMedido<35)){fps=30;intervalo=1000/30;}
+        janela=quadros=atrasos=maior=0;}
+    }
+    if(!document.hidden&&acum>=intervalo){acum%=intervalo;const dt=t-st.t0anim;
       for(const {bt,c} of bolas){const [x,y]=andPos(c,dt,vel);bt.style.transform="translate(-50%,-50%) translate("+((x-c.cx)*W/100).toFixed(2)+"px,"+((y-c.cy)*H/100).toFixed(2)+"px)";}
     }
     st._laco=requestAnimationFrame(passo);
@@ -3163,12 +3187,13 @@ const LOTE8={
     regra:"No topo aparece um <b>par de letras</b>. Ache o círculo com <b>esse mesmo par</b>, na mesma ordem, e toque nele. Os círculos se movem devagar; o próximo par já aparece pequeno ao lado.",
     inicio:"Trinta pares. Olhe o par do topo e varra a tela em vez de seguir um círculo só.",resposta:"grade",
     params:d=>({n:Math.round(tab(d,[[0,6],[100,15]])),vel:tab(d,[[0,.35],[100,.9]]),parecidos:d<35?0:d<70?1:2,prazo:Math.round(tab(d,[[0,7000],[100,3200]]))}),
-    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.t0anim=performance.now();for(let n=6;n<=15;n++)andPrecarregar(n);},
-    gerar(p,st){if(!st.campo||st.campo.length!==p.n)andCampo(st,p);const idx=[...st.campo.keys()];
+    preparar(st){andParar(st);st.campo=null;st.proximo=null;st.ultimoAlvo=null;st.proximoPar=null;st.t0anim=performance.now();for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);}},
+    gerar(p,st){const mudou=!st.campo||st.campo.length!==p.n;if(mudou)andCampo(st,p);const idx=[...st.campo.keys()];
       let alvo=st.proximo!=null&&st.proximo<st.campo.length?st.proximo:escolha(idx);
-      if(st.ultimoAlvo!=null&&st.campo[st.ultimoAlvo]){const usados=st.campo.map(c=>c.par);const c=st.campo[st.ultimoAlvo];c.par=andPar(usados);}
+      if(st.proximoPar){const achou=st.campo.findIndex(c=>c.par===st.proximoPar);if(achou>=0)alvo=achou;else st.campo[alvo].par=st.proximoPar;}
+      if(!mudou&&st.ultimoAlvo!=null&&st.ultimoAlvo!==alvo&&st.campo[st.ultimoAlvo]){const usados=st.campo.map(c=>c.par);const c=st.campo[st.ultimoAlvo];c.par=andPar(usados);}
       for(let k=0;k<p.parecidos;k++){const outros=idx.filter(i=>i!==alvo);const i=escolha(outros);const usados=st.campo.map(c=>c.par);st.campo[i].par=andParecido(st.campo[alvo].par,usados);}
-      const prox=escolha(idx.filter(i=>i!==alvo));st.proximo=prox;st.ultimoAlvo=alvo;
+      const prox=escolha(idx.filter(i=>i!==alvo));st.proximo=prox;st.proximoPar=st.campo[prox].par;st.ultimoAlvo=alvo;
       const t=performance.now()-st.t0anim;const vel=p.vel;
       const final=`<div class="andantes"><div class="alvo-topo"><b>${st.campo[alvo].par}</b><small title="próximo">${st.campo[prox].par}</small></div>${st.campo.map((c,i)=>{const[x,y]=andPos(c,t,vel);return `<button type="button" data-cel="${i}" style="left:${x}%;top:${y}%">${c.par}</button>`;}).join("")}</div>`;
       return{final,n:1,certa:String(alvo),tipo:p.parecidos?"parecidos":"x",prazo:p.prazo,aoFinal:palco=>andLaco(palco,st,vel),
@@ -5050,7 +5075,7 @@ mostrar();
   setTimeout(()=>{c.style.opacity="0";setTimeout(()=>{c.remove();Cerebro.retomar();},480);moverBolha();},380);};
   const pronto=async()=>{const c=document.getElementById("carregando");if(!c)return;
     const quadro=()=>new Promise(r=>setTimeout(r,0));
-    for(let n=6;n<=15;n++){andPrecarregar(n);const pct=70+2*(n-5);cargaBarra.style.width=pct+"%";if(cargaPct)cargaPct.textContent=pct+"%";cargaTxt.textContent="Preparando movimentos e esferas…";await quadro();}
+    for(let n=6;n<=15;n++){andPrecarregar(n);andModelo(n);const pct=70+2*(n-5);cargaBarra.style.width=pct+"%";if(cargaPct)cargaPct.textContent=pct+"%";cargaTxt.textContent="Preparando movimentos e esferas…";await quadro();}
     cargaTxt.textContent="Preparando fontes e interface…";
     await Promise.race([document.fonts?document.fonts.ready:Promise.resolve(),new Promise(r=>setTimeout(r,1800))]);
     requestAnimationFrame(()=>requestAnimationFrame(tirar));};
@@ -5277,6 +5302,9 @@ window.__neurobicaMaratona = {
 
 {const css=document.createElement("style");css.textContent="/* Esferas: transformações sem alterar a geometria do layout a cada quadro. */\n.andantes{contain:layout paint;isolation:isolate}\n.andantes button{touch-action:manipulation;transition:none;will-change:transform}\nhtml.foco .andantes button{width:clamp(44px,min(12cqi,8.5vh),76px);height:clamp(44px,min(12cqi,8.5vh),76px);font-size:clamp(15px,3.2vh,30px)}\n.andantes{container-type:inline-size}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(100dvh - 260px))}\nhtml.modo-celular.foco #palco-andantes,html.aparelho-fraco.foco #palco-andantes{filter:none;animation:none;box-shadow:none}\nhtml.modo-celular.foco #palco-andantes::before,html.aparelho-fraco.foco #palco-andantes::before{display:none}\nhtml.modo-celular.foco #palco-andantes .faisca,html.aparelho-fraco.foco #palco-andantes .faisca{display:none}";document.head.appendChild(css);}
 addEventListener("visibilitychange",()=>{if(!document.hidden)Cerebro.retomar();});
+
+{const css=document.createElement("style");css.textContent="/* Letras Andantes: altura suficiente para as linhas e alvos sem sobreposição. */\nhtml.foco .andantes{min-height:max(340px,calc(var(--and-rows,5)*84px));height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.modo-celular.foco .andantes,html.aparelho-fraco.foco .andantes{height:max(340px,calc(var(--and-rows,5)*84px),calc(100dvh - 260px))}\nhtml.foco .andantes button{width:var(--and-diam,44px);height:var(--and-diam,44px);font-size:clamp(14px,calc(var(--and-diam,44px)*.33),26px)}\nhtml.foco #palco-andantes .andantes .alvo-topo b{width:64px;height:64px;font-size:25px}\nhtml.foco #palco-andantes .andantes .alvo-topo small{width:36px;height:36px}\n";document.head.appendChild(css);}
+window.neurobicaEsferasDiagnostico=()=>({reserva:[...AND_CACHE].map(([n,fila])=>({esferas:n,campos:fila.length})),modelos:AND_MODELOS.size,ativo:!!ENS.andantes.ativo,medicao:ENS.andantes._andPerf||null});
 
 })();
 </script>
