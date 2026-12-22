@@ -9,7 +9,7 @@ const http=require('node:http');
 const assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
 const output=path.join(__dirname,'resultado-browser');
-const types={'index.html':'text/html; charset=utf-8','sw.js':'text/javascript','manifest.webmanifest':'application/manifest+json','icone.svg':'image/svg+xml'};
+const types={'index.html':'text/html; charset=utf-8','sw.js':'text/javascript','manifest.webmanifest':'application/manifest+json','icone-192.png':'image/png','icone-512.png':'image/png','icone-maskable-512.png':'image/png'};
 const server=http.createServer((req,res)=>{
  const p=(req.url||'/').split('?')[0].replace(/^\//,'')||'index.html';
  if(!Object.hasOwn(types,p)){res.writeHead(404);return res.end();}

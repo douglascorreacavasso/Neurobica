@@ -1,14 +1,9 @@
 @echo off
-chcp 65001 >nul
-title Neuróbica
-cd /d "%~dp0"
-echo.
-echo   Iniciando o Neuróbica...
-echo   (o navegador abre sozinho; no celular use o link do GitHub Pages)
-echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ferramentas\servidor_local.ps1"
-if errorlevel 1 (
-  echo   Não deu para abrir o servidor local. Abrindo o arquivo direto: funciona, só não fica disponível sem internet.
-  start "" "%~dp0index.html"
-  pause
+rem Abre o Neuróbica sem deixar janela preta na tela.
+rem Instalado: abre o programa. Sem instalar: servidor local escondido + navegador.
+if exist "%LOCALAPPDATA%\Programs\neurobica\neurobica.exe" (
+  start "" "%LOCALAPPDATA%\Programs\neurobica\neurobica.exe"
+  exit /b
 )
+start "" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0ferramentas\servidor_local.ps1"
+exit /b

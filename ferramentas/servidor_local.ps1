@@ -1,7 +1,8 @@
 ﻿# servidor_local.ps1 — serve a pasta do Neuróbica em http://127.0.0.1 para quem BAIXOU o projeto (sem instalar nada).
 # Chamado pelo INICIAR_NEUROBICA.bat. Abre o navegador sozinho; a página decide se é celular ou computador.
+# Roda escondido (sem janela preta) e se encerra sozinho depois de $MinutosParado minutos sem nenhum pedido.
 # Só atende este computador. Mesmo modelo do servidor do LAB (infraestrutura escrita por Claude, 16/11 e 25/11/2026).
-param([int]$Porta = 0, [switch]$SemAbrir)
+param([int]$Porta = 0, [switch]$SemAbrir, [int]$MinutosParado = 30)
 $ErrorActionPreference = 'Stop'
 $raiz = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $tipos = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=utf-8'; '.css'='text/css; charset=utf-8';
@@ -10,13 +11,19 @@ $tipos = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=
 $ouvinte = $null
 $portas = if($Porta -gt 0){ @($Porta) } else { 8770..8799 }
 foreach($p in $portas){ try { $l = New-Object System.Net.HttpListener; $l.Prefixes.Add("http://127.0.0.1:$p/"); $l.Start(); $ouvinte = $l; $Porta = $p; break } catch { } }
-if(-not $ouvinte){ Write-Host 'Nenhuma porta livre entre 8770 e 8799.'; exit 1 }
+if(-not $ouvinte){
+  # Sem servidor, o arquivo direto também funciona; só não fica disponível sem internet.
+  if(-not $SemAbrir){ Start-Process (Join-Path $raiz 'index.html') }
+  exit 1
+}
 $url = "http://127.0.0.1:$Porta/index.html"
-Write-Host ''; Write-Host "  Neuróbica rodando em $url"; Write-Host '  Deixe esta janela aberta enquanto joga. Para fechar: feche esta janela.'; Write-Host ''
+Write-Host ''; Write-Host "  Neuróbica rodando em $url"; Write-Host ''
 if(-not $SemAbrir){ Start-Process $url }
 try {
   while($ouvinte.IsListening){
-    $ctx = $ouvinte.GetContext(); $res = $ctx.Response
+    $pedido = $ouvinte.BeginGetContext($null, $null)
+    if(-not $pedido.AsyncWaitHandle.WaitOne([TimeSpan]::FromMinutes($MinutosParado))){ break }
+    $ctx = $ouvinte.EndGetContext($pedido); $res = $ctx.Response
     try {
       $caminho = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath).TrimStart('/')
       if([string]::IsNullOrEmpty($caminho)){ $caminho = 'index.html' }

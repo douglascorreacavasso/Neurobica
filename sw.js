@@ -1,6 +1,6 @@
 /* Neuróbica: navegação com versão atual, cache offline restrito ao próprio aplicativo. */
-var VERSAO = 'neurobica-5b029677ce';
-var ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icone.svg'];
+var VERSAO = 'neurobica-736624293d';
+var ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-maskable-512.png'];
 var ROTAS = ARQUIVOS.map(function (p) { return new URL(p, self.registration.scope).href; });
 var INDEX = new URL('index.html', self.registration.scope).href;
 self.addEventListener('install', function (e) {

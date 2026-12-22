@@ -20,3 +20,7 @@ archives/
 Thumbs.db
 desktop.ini
 # --- fim do bloco ---
+
+# instalador gerado nesta máquina
+instalador_gerado/
+_build_instalador/

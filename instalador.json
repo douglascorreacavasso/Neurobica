@@ -1,0 +1,31 @@
+{
+  "app_id": "DouglasCorreaCavasso.neurobica",
+  "nome": "Neuróbica",
+  "pasta": "neurobica",
+  "executavel": "neurobica.exe",
+  "icone": "icone.ico",
+  "versao": "0.1.0",
+  "modo": "python",
+  "webview2": true,
+  "python": {
+    "entrada": "desktop/neurobica.py",
+    "requirements": "desktop/requirements.txt",
+    "janela": true,
+    "dados": [
+      "index.html;web",
+      "manifest.webmanifest;web",
+      "sw.js;web",
+      "icone.ico;web",
+      "icone-192.png;web",
+      "icone-512.png;web",
+      "icone-maskable-512.png;web",
+      "MANUAL_NEUROBICA.docx;web"
+    ],
+    "coletar": [
+      "webview"
+    ]
+  },
+  "teste_fumaca": {
+    "espera_segundos": 20
+  }
+}

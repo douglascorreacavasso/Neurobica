@@ -8,7 +8,8 @@ tudo **só no seu aparelho**: não tem conta, assinatura nem anúncio.
 
 | Onde | O quê |
 |---|---|
-| No PC (baixado) | dois cliques em `INICIAR_NEUROBICA.bat`: abre um servidor só deste computador e o navegador. Não precisa instalar nada. |
+| No PC (programa) | baixe `neurobica-Setup-Windows-x64.exe` em Releases, ou dois cliques em `GERAR_INSTALADOR.bat` para gerar o instalador a partir desta pasta (sai em `instalador_gerado\`). Abre em janela própria, com o ícone do programa. |
+| No PC (sem instalar) | dois cliques em `INICIAR_NEUROBICA.bat`: abre o programa, se estiver instalado; se não, abre no navegador com um servidor escondido, só deste computador. |
 | No celular / internet | publique a pasta no GitHub Pages (Settings → Pages → branch `main`, pasta `/`) e abra o link. "Adicionar à tela inicial" instala. |
 | Direto | abrir `index.html` também funciona. |
 
