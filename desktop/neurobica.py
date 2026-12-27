@@ -75,6 +75,7 @@ def janela_desktop(win):
  const api = window.pywebview?.api;
  if (!api?.comando_janela_v2) return false;
  const send = action => api.comando_janela_v2(action);
+ document.body.style.margin='0';
  const box = document.createElement('div');
  box.id = 'desktop-controls-v2';
  box.setAttribute('role','group');
