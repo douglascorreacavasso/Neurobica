@@ -9,3 +9,11 @@ Teste isolado de 12 verificações em Fila de Contas real: original 2+1=3, oito 
 O bundle contém fontes oficiais do planner/graph/lab R17–R24 e um shim SHA-256 de execução local (vetor abc validado). Os arquivos originais de planejamento e adaptador v2 estão em cain24/. Não implica ganho de aprendizagem neural comprovado nem cobertura de todos os jogos.
 
 A versão local usa atualização incremental do payload web preservando EXE frameless R2 anterior. O instalador completo reconstruído a partir da árvore histórica ainda não é homologado.
+
+## Revisão 0.1.2: treino personalizado
+
+O fluxo normal de Treino de hoje consulta somente dados locais de acerto/erro e dificuldade do exercício, incluindo contagem própria de cada categoria e resumo de histórico do grafo existente. CAIN preserva cinco categorias distintas, dá prioridade a exercícios com desempenho menor, e mantém o gerador original sem evidência, erro ou resultado inválido. Não usa nomes, tempos privados, diagnóstico ou dados de outros aplicativos.
+
+Série Numérica no nível 3 ou superior: depois de oito repetições, planner R24 combina duas bases de incremento em busca ramificada (20 ações, orçamento máximo de 2400 por alvo, até cinco alvos). O candidato deve seguir alternância de sinais e magnitude crescente, validar cada passo e resposta com regra independente e não repetir os 120 últimos enunciados. A biblioteca CAIN e o grafo ficam separados. A criatividade comprovada é restrita a Fila de Contas de baixa complexidade e Série Numérica avançada, não todos os jogos.
+
+18/18 testes QA de navegador isolado, inclusive entradas reais do plano do dia e geração de série, perfis contrastantes, fallback sem histórico, reabertura e resposta aritmética independente. O modelo 8-8-1 continua em partida fria, sem promoção de pesos.

@@ -1,5 +1,5 @@
 /* Neuróbica: navegação com versão atual, cache offline restrito ao próprio aplicativo. */
-var VERSAO = 'neurobica-cain-r24-011';
+var VERSAO = 'neurobica-cain-r24-012';
 var ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-maskable-512.png', 'cain-native-bundle.js', 'cain-contas.js'];
 var ROTAS = ARQUIVOS.map(function (p) { return new URL(p, self.registration.scope).href; });
 var INDEX = new URL('index.html', self.registration.scope).href;
