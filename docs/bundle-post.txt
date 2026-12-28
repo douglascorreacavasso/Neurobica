@@ -1,0 +1,4 @@
+
+root.NeurobicaCainNative={planner:load('R24/engine/planner.js'),Graph:load('R17/motores/grafo_aprendizado.js'),lab:load('R17/motores/laboratory.js'),ReceiverNeural:load('receiver-neural.cjs').ReceiverNeural,sha256,calibration};
+})(globalThis);
+

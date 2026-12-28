@@ -1041,6 +1041,8 @@ html:not([data-paleta="neon"]) #carregando .carga-trilho i{background:#8FB2CF;bo
 })();
 
 </script>
+<script src="cain-native-bundle.js"></script>
+<script src="cain-contas.js"></script>
 <script id="grafo-aprendizado">
 /* Grafo de aprendizado padrão (versão JS, sem dependências) — mesmo modelo do grafo_aprendizado.py.
  * Nós: estados e ações. Arestas: estado --ação--> estado com pesos de acerto e erro.
@@ -1439,9 +1441,11 @@ function gerarOp(total,p){
   }return{op:"+",k:1,r:total+1};}
 function contasRodada(){
   if(!C.ativo||C.pausado)return;if(C.rod>=C.max){contasFim();return;}
-  const p=contasParams(perfil("contas").d);p.tempo=tempoContas();const v0=rnd(2,Math.min(p.maxN,20));let total=v0;const seq=[];
-  for(let i=0;i<p.passos;i++){const o=gerarOp(total,p);seq.push(o);total=o.r;}
-  C.total=total;const palco=$("#palco-contas");
+  const p=contasParams(perfil("contas").d);p.tempo=tempoContas();
+  const normal=()=>{const v0=rnd(2,Math.min(p.maxN,20));let total=v0;const seq=[];
+    for(let i=0;i<p.passos;i++){const o=gerarOp(total,p);seq.push(o);total=o.r;}return{v0,seq,total};};
+  const chosen=window.NeurobicaCain?NeurobicaCain.choose(p,normal):normal(),{v0,seq,total}=chosen;
+  C.cain=chosen.cain||null;C.total=total;const palco=$("#palco-contas");
   const trilho=n=>`<div class="trilho">${seq.map((_,i)=>`<i class="${i<n?"on":""}"></i>`).join("")}</div>`;
   palco.innerHTML=`<div class="fc"><span class="rotulo">rodada ${C.rod+1} de ${C.max} · comece com</span><div class="grande">${v0}</div>${trilho(0)}</div><div class="tempo-barra"></div>`;
   const nI=seq.length+1,ritmo=k=>contasRitmo(k,nI,p.tempo);let t=ritmo(0);
@@ -1459,6 +1463,7 @@ function contasPergunta(palco,n){
 function contasResponder(v){
   if(!C.esperando)return;C.esperando=false;clearInterval(C.cont);
   const rt=Math.round(performance.now()-C.t0);const certo=v!==null&&v!==""&&Number(v.replace("−","-"))===C.total;
+  try{if(C.cain&&window.NeurobicaCain)NeurobicaCain.answer(C.cain,certo);}catch(e){}C.cain=null;
   C.rod++;passo("contas",certo);registrar("contas",certo,certo?rt:null);
   {const pf=perfil("contas");pf.tempoC=Math.round(clamp(tempoContas()*(certo?0.945:1.25),550,4000));salvar();}
   const palco=$("#palco-contas");palco.innerHTML=`<div class="fc"><span class="rotulo">${certo?"certo":"era"}</span><div class="grande" style="color:${certo?"#7BE7AE":"#FF9A92"}">${C.total}</div></div>`;

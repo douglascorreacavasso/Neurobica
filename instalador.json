@@ -4,7 +4,7 @@
   "pasta": "neurobica",
   "executavel": "neurobica.exe",
   "icone": "icone.ico",
-  "versao": "0.1.0",
+  "versao": "0.1.1",
   "modo": "python",
   "webview2": true,
   "python": {
@@ -19,7 +19,9 @@
       "icone-192.png;web",
       "icone-512.png;web",
       "icone-maskable-512.png;web",
-      "MANUAL_NEUROBICA.docx;web"
+      "MANUAL_NEUROBICA.docx;web",
+      "cain-native-bundle.js;web",
+      "cain-contas.js;web"
     ],
     "coletar": [
       "webview"

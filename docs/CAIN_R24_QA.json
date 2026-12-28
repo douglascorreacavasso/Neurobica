@@ -1,0 +1,98 @@
+{
+  "checks": [
+    "bundle-true-sha",
+    "normal-first",
+    "native-exhaustion-actual-game",
+    "new-answer-independent",
+    "mlp-cold-start",
+    "separate-data",
+    "actual-response-feedback",
+    "persistent-graph-after-reopen",
+    "no-mlp-training-after-reopen",
+    "higher-level-native-preserved",
+    "wrong-arithmetic-rejected",
+    "no-errors"
+  ],
+  "first": {
+    "total": 3,
+    "cain": null,
+    "status": {
+      "cycle": 0,
+      "last": "native",
+      "recipes": 0,
+      "seen": 1,
+      "neural": null,
+      "graph": {
+        "estados": 0,
+        "acoes": 0,
+        "arestas": 0,
+        "eventos": 0
+      },
+      "initialSha": null
+    }
+  },
+  "second": {
+    "total": 0,
+    "cain": {
+      "receipt": "eae0c2ec62c5fc5f1520b5405a57718cf1b4391bd6805697f806ed78f2d311a4",
+      "recipe": "78d5b288a5f8a9a9e54c7a045141a55cd941e24b7d308f5679770dad98ef3b29",
+      "bucket": "9|1|+−|0",
+      "route": "generated"
+    },
+    "status": {
+      "cycle": 1,
+      "last": "generated",
+      "recipes": 1,
+      "seen": 2,
+      "neural": {
+        "status": "cold_start",
+        "samples": 1,
+        "cycles": 1
+      },
+      "graph": {
+        "estados": 2,
+        "acoes": 1,
+        "arestas": 1,
+        "eventos": 1
+      },
+      "initialSha": "9bba00ea6603dea84a06872c7e65c21cf3193c7635f3468ab1c132d446f9424e"
+    }
+  },
+  "after": {
+    "cycle": 1,
+    "last": "generated",
+    "recipes": 1,
+    "seen": 2,
+    "neural": {
+      "status": "cold_start",
+      "samples": 1,
+      "cycles": 1
+    },
+    "graph": {
+      "estados": 4,
+      "acoes": 2,
+      "arestas": 2,
+      "eventos": 2
+    },
+    "initialSha": "9bba00ea6603dea84a06872c7e65c21cf3193c7635f3468ab1c132d446f9424e"
+  },
+  "reopened": {
+    "cycle": 1,
+    "last": "generated",
+    "recipes": 1,
+    "seen": 2,
+    "neural": {
+      "status": "cold_start",
+      "samples": 1,
+      "cycles": 1
+    },
+    "graph": {
+      "estados": 4,
+      "acoes": 2,
+      "arestas": 2,
+      "eventos": 2
+    },
+    "initialSha": "9bba00ea6603dea84a06872c7e65c21cf3193c7635f3468ab1c132d446f9424e"
+  },
+  "scope": "Synthetic browser fixture using actual native Fila de Contas; no real profile"
+}
