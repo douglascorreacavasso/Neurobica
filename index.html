@@ -1041,6 +1041,8 @@ html:not([data-paleta="neon"]) #carregando .carga-trilho i{background:#8FB2CF;bo
 })();
 
 </script>
+<script src="cain-native-bundle.js"></script>
+<script src="cain-contas.js"></script>
 <script id="grafo-aprendizado">
 /* Grafo de aprendizado padrão (versão JS, sem dependências) — mesmo modelo do grafo_aprendizado.py.
  * Nós: estados e ações. Arestas: estado --ação--> estado com pesos de acerto e erro.
@@ -1327,7 +1329,7 @@ function marcarDia(j){if(!estado.dias.includes(hoje))estado.dias.push(hoje);esta
 /* escada ponderada: alvo 80% -> sobe 1, desce 4; 10 primeiras valem o dobro */
 function passo(j,certo){if(typeof APRENDER!=="undefined"&&APRENDER.on)return perfil(j).d;const p=perfil(j);const f=p.n<10?2:1;p.d=clamp(p.d+(certo?1*f:-4*f),0,100);p.n++;p.hist.push(Math.round(p.d*10)/10);if(p.hist.length>240)p.hist.shift();marcarDia(j);salvar();return p.d;}
 function registrar(j,certo,rt){if(typeof APRENDER!=="undefined"&&APRENDER.on){APRENDER.t++;if(certo)APRENDER.ok++;return;}const s=sj(j);s.t++;if(certo)s.ok++;if(rt!=null)s.rts.push(rt);s.d1=perfil(j).d;
-  try{gepEvento(j,certo,rt);}catch(e){}try{diaReg(j,certo);}catch(e){}}
+  try{window.NeurobicaCain?.observeGame(j,JOGOS[j].cat,perfil(j).d,!!certo);}catch(e){}try{gepEvento(j,certo,rt);}catch(e){}try{diaReg(j,certo);}catch(e){}}
 /* ---------- experiência para o grafo do Nerael (contrato GEP V1) ----------
    Cada resposta sua vira um episódio no arquivo do Neuróbica (E:\NERAEL_GEP\neurobica.gep.sqlite), gravado pelo programa do Windows.
    Nada é escrito dentro do cérebro: o contrato manda o programa guardar à parte, e a entrada no cérebro só acontece por um importador
@@ -1439,9 +1441,11 @@ function gerarOp(total,p){
   }return{op:"+",k:1,r:total+1};}
 function contasRodada(){
   if(!C.ativo||C.pausado)return;if(C.rod>=C.max){contasFim();return;}
-  const p=contasParams(perfil("contas").d);p.tempo=tempoContas();const v0=rnd(2,Math.min(p.maxN,20));let total=v0;const seq=[];
-  for(let i=0;i<p.passos;i++){const o=gerarOp(total,p);seq.push(o);total=o.r;}
-  C.total=total;const palco=$("#palco-contas");
+  const p=contasParams(perfil("contas").d);p.tempo=tempoContas();
+  const normal=()=>{const v0=rnd(2,Math.min(p.maxN,20));let total=v0;const seq=[];
+    for(let i=0;i<p.passos;i++){const o=gerarOp(total,p);seq.push(o);total=o.r;}return{v0,seq,total};};
+  const chosen=window.NeurobicaCain?NeurobicaCain.choose(p,normal):normal(),{v0,seq,total}=chosen;
+  C.cain=chosen.cain||null;C.total=total;const palco=$("#palco-contas");
   const trilho=n=>`<div class="trilho">${seq.map((_,i)=>`<i class="${i<n?"on":""}"></i>`).join("")}</div>`;
   palco.innerHTML=`<div class="fc"><span class="rotulo">rodada ${C.rod+1} de ${C.max} · comece com</span><div class="grande">${v0}</div>${trilho(0)}</div><div class="tempo-barra"></div>`;
   const nI=seq.length+1,ritmo=k=>contasRitmo(k,nI,p.tempo);let t=ritmo(0);
@@ -1459,6 +1463,7 @@ function contasPergunta(palco,n){
 function contasResponder(v){
   if(!C.esperando)return;C.esperando=false;clearInterval(C.cont);
   const rt=Math.round(performance.now()-C.t0);const certo=v!==null&&v!==""&&Number(v.replace("−","-"))===C.total;
+  try{if(C.cain&&window.NeurobicaCain)NeurobicaCain.answer(C.cain,certo);}catch(e){}C.cain=null;
   C.rod++;passo("contas",certo);registrar("contas",certo,certo?rt:null);
   {const pf=perfil("contas");pf.tempoC=Math.round(clamp(tempoContas()*(certo?0.945:1.25),550,4000));salvar();}
   const palco=$("#palco-contas");palco.innerHTML=`<div class="fc"><span class="rotulo">${certo?"certo":"era"}</span><div class="grande" style="color:${certo?"#7BE7AE":"#FF9A92"}">${C.total}</div></div>`;
@@ -1855,7 +1860,7 @@ function travarEns(j,ativo){const sec=$("#tela-"+j);sec.querySelector(`#${j}-com
 function comecarEns(j){const st=ENS[j],def=JOGOS[j];st.ativo=true;st.pausado=false;st.coachAberto=false;st.n=0;st.errSeg=0;st.demSeg=0;st.coachPrimeiro=false;st.fase=(typeof FASES!=="undefined"&&FASES[j])?FASES[j].f(def.params(perfil(j).d)):null;st.dFase=perfil(j).d;st.rts={};st.fa=0;sj(j);if(def.preparar)def.preparar(st);travarEns(j,true);proximoEns(j);}
 function proximoEns(j){
   const st=ENS[j],def=JOGOS[j];if(!st.ativo||st.pausado)return;if(st.n>=def.max){fimEns(j);return;}
-  const p=def.params(perfil(j).d);const it=def.gerar(p,st);it.p=p;st.it=it;st.clique=[];it.aberto=false;const palco=$("#palco-"+j);
+  const p=def.params(perfil(j).d);const it=j==="serie"&&window.NeurobicaCain?NeurobicaCain.chooseSeries(p,()=>def.gerar(p,st)):def.gerar(p,st);it.p=p;st.it=it;st.clique=[];it.aberto=false;const palco=$("#palco-"+j);
   st.timers.forEach(clearTimeout);st.timers=[];
   let t=0;(it.quadros||[]).forEach(q=>{st.timers.push(setTimeout(()=>{if(st.it===it){palco.innerHTML=`<div class="ens">${q.html}</div>`;if(q.ao)q.ao(palco);}},t));t+=q.ms;});
   st.timers.push(setTimeout(()=>{if(st.it!==it||!st.ativo||st.pausado)return;
@@ -2467,7 +2472,8 @@ Object.entries(LOTE7).forEach(([j,def])=>montarSecao(j,def));
 const CATS={perc:"Percepção e atenção",mem:"Memória",num:"Numeracia",rac:"Raciocínio",exec:"Funções executivas",esp:"Espacial",ling:"Linguagem"};
 function porCategoria(){const pc={};Object.keys(JOGOS).forEach(j=>{(pc[JOGOS[j].cat]=pc[JOGOS[j].cat]||[]).push(j);});return pc;}
 function planoDoDia(){const pc=porCategoria();const ult=j=>estado.ultimaCat[j]||0;const cu=c=>Math.max(...pc[c].map(ult));
-  return Object.keys(pc).sort((a,b)=>cu(a)-cu(b)).slice(0,5).map(c=>pc[c].slice().sort((a,b)=>ult(a)-ult(b))[0]);}
+  const normal=Object.keys(pc).sort((a,b)=>cu(a)-cu(b)).slice(0,5).map(c=>pc[c].slice().sort((a,b)=>ult(a)-ult(b))[0]);
+ try{const hist={};grafoUso().arestas().forEach(a=>{const x=hist[a.acao]||(hist[a.acao]={n:0,ok:0});x.n+=a.acertos+a.erros;x.ok+=a.acertos;});const items=Object.keys(JOGOS).map(id=>({id,cat:JOGOS[id].cat,d:estado.perfis[id]?.d??10,last:ult(id),n:hist[id]?.n||0,ok:hist[id]?.ok||0}));return window.NeurobicaCain?NeurobicaCain.selectGames(items,normal):normal;}catch(e){return normal;}}
 function sequenciaDias(){const s=new Set(estado.dias);let n=0;const d=new Date();for(;;){const k=d.toISOString().slice(0,10);if(s.has(k)){n++;d.setDate(d.getDate()-1);}else break;}return n;}
 const ILU={
   tinta:`<span class="ilu-tinta">AZUL</span>`,
